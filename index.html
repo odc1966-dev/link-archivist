@@ -132,7 +132,7 @@ main{flex:1;overflow-y:auto;padding:4px 16px 90px}
   font-size:.78rem;color:var(--primary);margin-top:6px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;
 }
-.card-memo{font-size:.82rem;color:var(--text-sub);margin-top:6px;line-height:1.45}
+.card-memo{font-size:.82rem;color:var(--text-sub);margin-top:6px;line-height:1.45;word-break:break-all;white-space:pre-wrap}
 /* 폴더 칩 줄: 가로로 밀지 않고 여러 줄로 접는다
    (스크롤바를 숨겨 두면 PC 마우스로는 옆으로 밀 방법이 없어 가려진 폴더를 못 고른다) */
 .chip-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -395,6 +395,7 @@ nav button.on{color:var(--primary)}
   <section id="view-archive" class="view">
     <input id="search" type="search" placeholder="🔍 제목·메모·주소 검색" oninput="renderArchive()">
     <div id="folder-filter"></div>
+    <button class="btn btn-outline" id="archive-empty-trash" onclick="emptyItemTrash()" style="display:none">🗑️ 휴지통 비우기</button>
     <div id="archive-list"></div>
     <button class="btn btn-outline" onclick="reclassifyArchive()">✨ AI로 제목·폴더 다시 정리</button>
     <button class="btn btn-outline" onclick="openFolderManager()">🗂️ 폴더 관리</button>
@@ -791,13 +792,15 @@ const FBCore = (function(){
       file: String(it.file || ''),
       fileKind: String(it.fileKind || ''),
       createdAt: String(it.createdAt || it.updatedAt || ''),
-      updatedAt: String(it.updatedAt || it.createdAt || '')
+      updatedAt: String(it.updatedAt || it.createdAt || ''),
+      trashed: !!it.trashed,
+      trashedAt: String(it.trashedAt || '')
     };
   }
   // 내용 비교용 서명 — id는 기기마다 다를 수 있어 뺀다
   function itemSig(x){
     const d = itemDoc(x);
-    return JSON.stringify([d.url, d.title, d.folder, d.memo, d.file, d.fileKind, d.createdAt, d.updatedAt]);
+    return JSON.stringify([d.url, d.title, d.folder, d.memo, d.file, d.fileKind, d.createdAt, d.updatedAt, d.trashed, d.trashedAt]);
   }
   const itemAt = x => String(x.updatedAt || x.createdAt || '');
   const memoSig = x => JSON.stringify(normalizeMemo(x));
@@ -1754,7 +1757,7 @@ function quickSaveLinks(){
   const saved = links.map((l, i) => {
     const fi = fileInfo(l.url);
     return { id: base + i, url: l.url, title: fallbackTitle(l) || domainOf(l.url),
-             folder: '', memo: '',                       // 분류하지 않는다
+             folder: '', memo: l.url,                    // 분류하지 않고, 내용에는 링크를 넣는다
              file: fi ? fi.direct : '', fileKind: fi ? fi.kind : '',
              createdAt: now, updatedAt: now };
   });
@@ -1934,7 +1937,7 @@ function saveAll(){
   if(pending.length === 0) return;
   const now = new Date().toISOString();
   for(const p of pending){
-    items.unshift({ id:p.id, url:p.url, title:p.title || domainOf(p.url), folder:p.folder, memo:p.memo,
+    items.unshift({ id:p.id, url:p.url, title:p.title || domainOf(p.url), folder:p.folder, memo:p.memo || p.url,
                     file:p.file || '', fileKind:p.fileKind || '', createdAt: now, updatedAt: now });
   }
   // 파일 링크는 저장하면서 자동 다운로드 (설정에서 끌 수 있음)
@@ -1962,16 +1965,22 @@ function renderArchive(){
   const filterEl = document.getElementById('folder-filter');
   const counts = {};
   let noneCount = 0;
-  items.forEach(it=>{ const f = itemFolderOf(it); if(f) counts[f]=(counts[f]||0)+1; else noneCount++; });
-  if(!folders.includes(currentFilter) && currentFilter!=='전체' && currentFilter!=='') currentFilter='전체';
+  const live = items.filter(it=>!it.trashed);          // 휴지통에 있는 링크는 평소 목록에서 뺀다
+  const trashCount = items.length - live.length;
+  live.forEach(it=>{ const f = itemFolderOf(it); if(f) counts[f]=(counts[f]||0)+1; else noneCount++; });
+  if(!folders.includes(currentFilter) && currentFilter!=='전체' && currentFilter!=='' && currentFilter!=='휴지통') currentFilter='전체';
   filterEl.innerHTML =
-    `<button class="chip ${currentFilter==='전체'?'on':''}" onclick="setFilter('전체')">전체 ${items.length}</button>` +
+    `<button class="chip ${currentFilter==='전체'?'on':''}" onclick="setFilter('전체')">전체 ${live.length}</button>` +
     folders.map(f=>`<button class="chip ${currentFilter===f?'on':''}" onclick="setFilter('${esc(f)}')">${esc(f)} ${counts[f]||0}</button>`).join('') +
-    `<button class="chip ${currentFilter===''?'on':''}" onclick="setFilter('')">미분류 ${noneCount}</button>`;
+    `<button class="chip ${currentFilter===''?'on':''}" onclick="setFilter('')">미분류 ${noneCount}</button>` +
+    `<button class="chip ${currentFilter==='휴지통'?'on':''}" onclick="setFilter('휴지통')">🗑️ 휴지통 ${trashCount}</button>`;
+  document.getElementById('archive-empty-trash').style.display = (currentFilter==='휴지통' && trashCount) ? '' : 'none';
 
   // 검색 + 필터 적용
   const q = document.getElementById('search').value.trim().toLowerCase();
-  let shown = items.filter(it => currentFilter==='전체' || itemFolderOf(it)===currentFilter);
+  let shown = currentFilter==='휴지통'
+    ? items.filter(it => it.trashed)
+    : live.filter(it => currentFilter==='전체' || itemFolderOf(it)===currentFilter);
   if(q) shown = shown.filter(it =>
     (it.title||'').toLowerCase().includes(q) ||
     (it.memo||'').toLowerCase().includes(q) ||
@@ -1983,7 +1992,9 @@ function renderArchive(){
     const syncHint = (items.length === 0 && !settings.ghToken)
       ? '<br><br>다른 기기(폰)에 저장한 링크가 있나요?<br>설정 ⚙️ → <b>기기 간 동기화</b>에 폰과 <b>같은 GitHub 토큰</b>을 넣어야 여기에도 나타납니다.'
       : '';
-    listEl.innerHTML = `<div class="empty"><span class="big">📚</span>${items.length===0?'아직 저장된 링크가 없어요.':'조건에 맞는 링크가 없어요.'}${syncHint}</div>`;
+    const emptyMsg = currentFilter==='휴지통' ? '휴지통이 비어 있어요.'
+      : items.length===0 ? '아직 저장된 링크가 없어요.' : '조건에 맞는 링크가 없어요.';
+    listEl.innerHTML = `<div class="empty"><span class="big">📚</span>${emptyMsg}${syncHint}</div>`;
     return;
   }
   listEl.innerHTML = shown.map(it=>{
@@ -1995,6 +2006,9 @@ function renderArchive(){
         <span class="type-badge" style="background:${t.color}">${t.label}</span>
         <span class="archive-title">${esc(it.title)}</span>
         ${it.file ? `<button class="archive-menu-btn" title="파일 다운로드" onclick="event.stopPropagation();downloadItem(${it.id})">⬇️</button>` : ''}
+        ${it.trashed
+          ? `<button class="archive-menu-btn" title="되살리기" onclick="event.stopPropagation();restoreItem(${it.id})">↩️</button>`
+          : `<button class="archive-menu-btn" title="휴지통으로" onclick="event.stopPropagation();trashItem(${it.id})">🗑️</button>`}
         <button class="archive-menu-btn" onclick="event.stopPropagation();openItemMenu(${it.id})">⋮</button>
       </div>
       ${it.memo ? `<p class="card-memo">💬 ${esc(it.memo)}</p>` : ''}
@@ -2021,6 +2035,8 @@ function openItemMenu(id){
     <h2 style="word-break:break-all">${esc(it.title)} <button onclick="closeModal('item-modal')">✕</button></h2>
     <div class="field"><label>제목 수정</label>
       <input id="edit-title" type="text" value="${esc(it.title)}"></div>
+    <div class="field"><label>내용 (링크가 들어 있어요 — 제목을 바꿔도 여기 남습니다)</label>
+      <textarea id="edit-memo" rows="2" oninput="autoGrow(this,200)">${esc(it.memo || it.url)}</textarea></div>
     <div class="field"><label>폴더 이동</label>
       <select id="edit-folder">
         <option value="" ${itemFolderOf(it)===''?'selected':''}>미분류</option>
@@ -2028,16 +2044,58 @@ function openItemMenu(id){
     <button class="btn btn-primary" onclick="applyItemEdit(${id})">적용</button>
     ${it.file ? `<button class="btn btn-outline" onclick="downloadItem(${id})">📥 파일 다시 다운로드</button>` : ''}
     <button class="btn btn-outline" onclick="itemToMemo(${id})">📝 이 링크로 메모 쓰기</button>
-    <button class="menu-item red" style="border:none;text-align:center;margin-top:6px" onclick="deleteItem(${id})">🗑️ 이 링크 삭제</button>`;
+    ${it.trashed
+      ? `<button class="btn btn-outline" onclick="restoreItem(${id})">↩️ 휴지통에서 되살리기</button>
+         <button class="menu-item red" style="border:none;text-align:center;margin-top:6px" onclick="deleteItem(${id})">🗑️ 완전히 삭제 (모든 기기에서)</button>`
+      : `<button class="menu-item red" style="border:none;text-align:center;margin-top:6px" onclick="trashItem(${id})">🗑️ 휴지통으로</button>`}`;
   document.getElementById('item-modal').classList.add('on');
+  autoGrow(document.getElementById('edit-memo'), 200);   // 긴 주소도 한눈에 보이도록
 }
 function applyItemEdit(id){
   const it = items.find(x=>x.id===id); if(!it) return;
   it.title = document.getElementById('edit-title').value.trim() || it.title;
+  it.memo = document.getElementById('edit-memo').value.trim();
   it.folder = document.getElementById('edit-folder').value;
   it.updatedAt = new Date().toISOString(); // 동기화 병합 시 최신 수정본이 이기도록
   persistAll(); closeModal('item-modal'); renderArchive();
   toast('수정했어요');
+}
+/* 휴지통으로 보내기 — 되살릴 수 있다. 완전 삭제는 deleteItem */
+function trashItem(id){
+  const it = items.find(x=>x.id===id); if(!it) return;
+  it.trashed = true;
+  it.trashedAt = new Date().toISOString();
+  it.updatedAt = it.trashedAt;              // 동기화에서 최신본이 되도록
+  persistAll(); closeModal('item-modal'); renderArchive();
+  toast('휴지통으로 보냈어요 — 🗑️ 휴지통에서 되살릴 수 있어요');
+}
+function restoreItem(id){
+  const it = items.find(x=>x.id===id); if(!it) return;
+  it.trashed = false;
+  it.trashedAt = '';
+  it.updatedAt = new Date().toISOString();
+  persistAll(); closeModal('item-modal'); renderArchive();
+  toast('되살렸어요');
+}
+function emptyItemTrash(){
+  const gone = items.filter(it=>it.trashed);
+  if(!gone.length){ toast('휴지통이 비어 있어요'); return; }
+  if(!confirm('휴지통의 링크 ' + gone.length + '개를 완전히 지울까요?\n동기화된 다른 기기에서도 사라집니다.')) return;
+  const at = new Date().toISOString();
+  gone.forEach(it=>tombs.items.push({ url: it.url, at }));   // 다른 기기에도 삭제 전파
+  items = items.filter(it=>!it.trashed);
+  persistAll(); renderArchive();
+  toast('휴지통을 비웠어요 (' + gone.length + '개)');
+}
+/* 1회성 보정: 내용이 빈 예전 링크에 주소를 넣는다 (기기마다 한 번만) */
+const MEMO_FILL_KEY = 'linkarchive-memofill-v26';
+function fillEmptyItemMemos(){
+  try{ if(localStorage.getItem(MEMO_FILL_KEY)) return; }catch(e){ return; }
+  const now = new Date().toISOString();
+  let n = 0;
+  items.forEach(it=>{ if(!it.memo){ it.memo = it.url; it.updatedAt = now; n++; } });
+  try{ localStorage.setItem(MEMO_FILL_KEY, '1'); }catch(e){}
+  if(n){ persistAll(); renderArchive(); toast('예전 링크 ' + n + '개의 내용에 주소를 넣었어요'); }
 }
 function deleteItem(id){
   const it = items.find(x=>x.id===id);
@@ -3486,7 +3544,7 @@ function renderSyncStatus(){
    오래된 서비스워커가 남아 있으면 GitHub 통신이 막히는 문제가 있었다.
    그래서 버전을 확인해 다르면 한 번만 자동으로 완전 새로고침한다.
    ============================================================ */
-const SW_EXPECTED = 'linkarchive-v25';
+const SW_EXPECTED = 'linkarchive-v26';
 
 // 실행 중인 서비스워커의 버전을 물어본다
 async function swVersion(){
@@ -3568,6 +3626,7 @@ async function runDiagnostics(){
 
 ensurePersistentStorage();
 updateBadge();
+fillEmptyItemMemos();   // 예전 링크의 빈 내용에 주소 채우기 (한 번만)
 sweepTodos();          // 완료 7일 → 휴지통, 휴지통 30일 → 영구 삭제
 updateTodoBadge();
 setInterval(()=>{ sweepTodos(); updateTodoBadge(); }, 3600000);   // 한 시간마다 다시 확인
