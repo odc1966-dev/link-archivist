@@ -161,6 +161,14 @@ main{flex:1;overflow-y:auto;padding:4px 16px 90px}
 }
 .archive-head{display:flex;align-items:flex-start;gap:8px}
 .archive-title{flex:1;font-size:.96rem;font-weight:700;line-height:1.4;word-break:break-all}
+/* 열어본 횟수 배지 — 아직 안 연 링크에는 아무것도 붙지 않는다 */
+.open-badge{
+  flex-shrink:0;align-self:flex-start;margin-top:2px;
+  min-width:20px;height:20px;padding:0 6px;border-radius:10px;
+  background:var(--primary-light);color:var(--primary-dark);
+  font-size:.7rem;font-weight:800;line-height:20px;text-align:center;
+}
+.archive-card.opened .archive-title{color:var(--text-sub);font-weight:600}
 .archive-menu-btn{background:none;border:none;font-size:1.1rem;color:var(--text-sub);cursor:pointer;padding:0 4px}
 .archive-meta{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
 .folder-tag{font-size:.72rem;font-weight:700;color:var(--primary);background:var(--primary-light);padding:3px 9px;border-radius:20px}
@@ -794,13 +802,15 @@ const FBCore = (function(){
       createdAt: String(it.createdAt || it.updatedAt || ''),
       updatedAt: String(it.updatedAt || it.createdAt || ''),
       trashed: !!it.trashed,
-      trashedAt: String(it.trashedAt || '')
+      trashedAt: String(it.trashedAt || ''),
+      opens: Number(it.opens) || 0,
+      lastOpenAt: String(it.lastOpenAt || '')
     };
   }
   // 내용 비교용 서명 — id는 기기마다 다를 수 있어 뺀다
   function itemSig(x){
     const d = itemDoc(x);
-    return JSON.stringify([d.url, d.title, d.folder, d.memo, d.file, d.fileKind, d.createdAt, d.updatedAt, d.trashed, d.trashedAt]);
+    return JSON.stringify([d.url, d.title, d.folder, d.memo, d.file, d.fileKind, d.createdAt, d.updatedAt, d.trashed, d.trashedAt, d.opens, d.lastOpenAt]);
   }
   const itemAt = x => String(x.updatedAt || x.createdAt || '');
   const memoSig = x => JSON.stringify(normalizeMemo(x));
@@ -844,7 +854,8 @@ const FBCore = (function(){
       const lAt = itemAt(local);
       if(lAt < rAt || (lAt === rAt && itemSig(data) > itemSig(local))){
         const keep = local.id;
-        Object.assign(local, itemDoc(data)); local.id = keep;   // 이 기기의 id는 유지 (화면 버튼이 id를 쓴다)
+        const keepOpens = Math.max(Number(local.opens) || 0, Number(data.opens) || 0);  // 열어본 횟수는 큰 쪽
+        Object.assign(local, itemDoc(data)); local.id = keep; local.opens = keepOpens;
         changed = true;
       }else if(lAt > rAt || itemSig(data) !== itemSig(local)){
         localNewer = true;
@@ -2001,10 +2012,11 @@ function renderArchive(){
     const t = linkType(it.url);
     const date = it.createdAt ? it.createdAt.slice(0,10) : '';
     return `
-    <div class="archive-card" onclick="openLink(${it.id})">
+    <div class="archive-card ${openCount(it) ? 'opened' : ''}" onclick="openLink(${it.id})">
       <div class="archive-head">
         <span class="type-badge" style="background:${t.color}">${t.label}</span>
         <span class="archive-title">${esc(it.title)}</span>
+        ${openCount(it) ? `<span class="open-badge" title="${openCount(it)}번 열어봤어요">${openLabel(it)}</span>` : ''}
         ${it.file ? `<button class="archive-menu-btn" title="파일 다운로드" onclick="event.stopPropagation();downloadItem(${it.id})">⬇️</button>` : ''}
         ${it.trashed
           ? `<button class="archive-menu-btn" title="되살리기" onclick="event.stopPropagation();restoreItem(${it.id})">↩️</button>`
@@ -2022,9 +2034,26 @@ function renderArchive(){
   }).join('');
 }
 function setFilter(f){ currentFilter = f; renderArchive(); }
+/* 열어본 횟수 — 0이면 배지를 달지 않는다(= 아직 안 열어본 링크) */
+function openCount(it){ return Number(it.opens) || 0; }
+function openLabel(it){ const n = openCount(it); return n >= 3 ? '3+' : String(n); }
+
 function openLink(id){
   const it = items.find(x=>x.id===id);
-  if(it) window.open(it.url, '_blank'); // 노션/드라이브 링크는 해당 앱이 설치되어 있으면 그 앱으로 열림
+  if(!it) return;
+  it.opens = openCount(it) + 1;
+  it.lastOpenAt = new Date().toISOString();
+  it.updatedAt = it.lastOpenAt;        // 다른 기기에도 횟수가 전해지도록
+  persistAll(); renderArchive();
+  window.open(it.url, '_blank'); // 노션/드라이브 링크는 해당 앱이 설치되어 있으면 그 앱으로 열림
+}
+/* 잘못 세어졌을 때 되돌리기 */
+function resetItemOpens(id){
+  const it = items.find(x=>x.id===id); if(!it) return;
+  it.opens = 0; it.lastOpenAt = '';
+  it.updatedAt = new Date().toISOString();
+  persistAll(); closeModal('item-modal'); renderArchive();
+  toast('열어본 횟수를 지웠어요');
 }
 
 // 항목별 메뉴 (⋮): 폴더 이동 / 제목 수정 / 삭제
@@ -2042,6 +2071,8 @@ function openItemMenu(id){
         <option value="" ${itemFolderOf(it)===''?'selected':''}>미분류</option>
         ${folders.map(f=>`<option ${f===it.folder?'selected':''}>${esc(f)}</option>`).join('')}</select></div>
     <button class="btn btn-primary" onclick="applyItemEdit(${id})">적용</button>
+    ${openCount(it) ? `<p class="hint" style="text-align:left;margin:2px 0 8px">👁️ 열어본 횟수 ${openCount(it)}회${it.lastOpenAt ? ' · 마지막 ' + esc(it.lastOpenAt.slice(0,10)) : ''}
+      <button class="mini-btn" style="margin-left:6px" onclick="resetItemOpens(${id})">지우기</button></p>` : ''}
     ${it.file ? `<button class="btn btn-outline" onclick="downloadItem(${id})">📥 파일 다시 다운로드</button>` : ''}
     <button class="btn btn-outline" onclick="itemToMemo(${id})">📝 이 링크로 메모 쓰기</button>
     ${it.trashed
@@ -3544,7 +3575,7 @@ function renderSyncStatus(){
    오래된 서비스워커가 남아 있으면 GitHub 통신이 막히는 문제가 있었다.
    그래서 버전을 확인해 다르면 한 번만 자동으로 완전 새로고침한다.
    ============================================================ */
-const SW_EXPECTED = 'linkarchive-v26';
+const SW_EXPECTED = 'linkarchive-v27';
 
 // 실행 중인 서비스워커의 버전을 물어본다
 async function swVersion(){
