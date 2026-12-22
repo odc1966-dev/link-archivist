@@ -11,40 +11,108 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#4F46E5">
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111216" media="(prefers-color-scheme: dark)">
 <title>링크보관함 — DM 링크 자동 정리</title>
 <link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="icon" href="icon-192.png">
 <style>
 /* ============================================================
-   링크보관함 (Link Archivist)
-   인스타그램 DM 텍스트를 붙여넣으면 링크를 추출하고
-   AI(또는 키워드 규칙)로 폴더를 자동 분류해 로컬에 저장하는 앱.
-   - 데이터 저장: localStorage (기기 내부, 서버 없음)
-   - AI 분류: Gemini / Claude / OpenAI API (설정에서 키 입력)
+   링크보관함 (Link Archivist) — 화면 디자인
+   인스타그램 DM 텍스트를 붙여넣으면 링크를 뽑아 보관하고,
+   메모·할 일·장바구니를 함께 쓰는 앱.
+   - 데이터 저장: localStorage (기기 안, 서버 없음) + Firebase 실시간 동기화
+   - 색은 강조색 하나(인디고)만 쓰고 나머지는 회색 단계로 둔다.
+     참고: Material 3 / Apple HIG(탭·터치 크기), Radix·Open Props(색 단계)
    ============================================================ */
 :root{
-  --primary:#4F46E5;      /* 인디고 - 메인 색 */
-  --primary-dark:#4338CA;
-  --primary-light:#EEF2FF;
-  --bg:#F4F5FA;
+  color-scheme:light;
+  /* 강조 — 하나만 */
+  --primary:#4F46E5;
+  --primary-strong:#4338CA;
+  --primary-soft:#EEF0FE;
+  --primary-dark:var(--primary-strong);   /* 옛 이름 유지 */
+  --primary-light:var(--primary-soft);    /* 옛 이름 유지 */
+  --on-primary:#FFFFFF;
+
+  /* 중립 */
+  --bg:#F6F7F9;
   --card:#FFFFFF;
-  --text:#1E2235;
-  --text-sub:#6B7280;
-  --border:#E5E7EB;
-  --danger:#EF4444;
-  --success:#10B981;
-  --radius:14px;
-  --shadow:0 1px 3px rgba(30,34,53,.08), 0 4px 14px rgba(30,34,53,.06);
+  --surface:#F0F1F4;        /* 카드 안의 은은한 칸 */
+  --text:#17181C;
+  --text-sub:#5F6269;
+  --text-dim:#6B6E76;
+  --border:#E3E5EA;
+  --border-strong:#C9CCD3;
+
+  /* 상태 — 꼭 필요한 곳에만 */
+  --danger:#D92D20;
+  --danger-solid:#D92D20;
+  --danger-soft:#FDECEA;
+  --success:#047857;
+  --success-soft:#D9F2E8;
+  --warn:#A65A07;
+  --warn-soft:#FBEEDC;
+  --star:#E8A317;
+
+  /* 모양 */
+  --r-lg:16px;
+  --r:12px;
+  --r-sm:9px;
+  --radius:var(--r);        /* 옛 이름 유지 */
+  --shadow:0 1px 2px rgba(20,22,28,.05);
+  --shadow-lift:0 2px 6px rgba(20,22,28,.07), 0 10px 24px rgba(20,22,28,.05);
+  --tap:44px;               /* 최소 터치 크기 */
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    color-scheme:dark;
+    --primary:#9B96F7;
+    --primary-strong:#B3AEFA;
+    --primary-soft:#262740;
+    --on-primary:#16161F;
+
+    --bg:#111216;
+    --card:#1A1C21;
+    --surface:#24262C;
+    --text:#ECEDEF;
+    --text-sub:#A3A6AD;
+    --text-dim:#949AA3;
+    --border:#2B2E35;
+    --border-strong:#3D414A;
+
+    --danger:#F4857C;
+    --danger-solid:#B23A30;
+    --danger-soft:#3A2321;
+    --success:#4ECBA0;
+    --success-soft:#14332A;
+    --warn:#E8B55F;
+    --warn-soft:#332813;
+    --star:#F2B736;
+
+    --shadow:0 1px 2px rgba(0,0,0,.45);
+    --shadow-lift:0 2px 8px rgba(0,0,0,.5), 0 12px 28px rgba(0,0,0,.35);
+  }
 }
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 body{
-  font-family:'Segoe UI','Malgun Gothic','Apple SD Gothic Neo',sans-serif;
+  font-family:'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,
+               'Apple SD Gothic Neo','Segoe UI','Malgun Gothic',sans-serif;
   background:var(--bg);color:var(--text);
   max-width:560px;margin:0 auto;
   display:flex;flex-direction:column;
   overscroll-behavior-y:none;
+  -webkit-font-smoothing:antialiased;
+  letter-spacing:-.01em;
+  word-break:keep-all;          /* 한글은 낱말 단위로 줄바꿈 */
+}
+/* 키보드로 옮겨 다닐 때 어디에 있는지 보이게 */
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:4px}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important}
 }
 
 /* ---------- 상단 헤더 ---------- */
@@ -52,192 +120,245 @@ header{
   display:flex;align-items:center;justify-content:space-between;
   padding:14px 18px 10px;
 }
-header h1{font-size:1.25rem;font-weight:800;color:var(--primary);letter-spacing:-.02em}
+header h1{font-size:1.2rem;font-weight:800;color:var(--primary);letter-spacing:-.03em}
 header h1 span{color:var(--text)}
 .icon-btn{
-  background:none;border:none;font-size:1.35rem;cursor:pointer;
-  padding:6px;border-radius:50%;line-height:1;
+  background:none;border:none;font-size:1.3rem;cursor:pointer;
+  width:var(--tap);height:var(--tap);border-radius:50%;line-height:1;
+  display:inline-flex;align-items:center;justify-content:center;
+  color:var(--text-sub);
 }
-.icon-btn:active{background:var(--primary-light)}
+.icon-btn:active{background:var(--surface)}
 
 /* ---------- 화면(뷰) 공통 ---------- */
-main{flex:1;overflow-y:auto;padding:4px 16px 90px}
+main{flex:1;overflow-y:auto;padding:4px 16px 92px}
 .view{display:none}
 .view.active{display:block}
-.section-title{font-size:.85rem;font-weight:700;color:var(--text-sub);margin:14px 2px 8px}
+.section-title{font-size:.78rem;font-weight:700;color:var(--text-dim);margin:16px 2px 8px;letter-spacing:0}
 
 /* ---------- 1. 입력 화면 ---------- */
 #dm-input{
-  width:100%;min-height:220px;resize:vertical;
-  border:1.5px solid var(--border);border-radius:var(--radius);
-  padding:14px;font-size:.95rem;line-height:1.5;font-family:inherit;
-  background:var(--card);box-shadow:var(--shadow);
+  width:100%;min-height:200px;resize:vertical;
+  border:1px solid var(--border);border-radius:var(--r);
+  padding:14px;font-size:.95rem;line-height:1.6;font-family:inherit;
+  background:var(--card);color:var(--text);
 }
-#dm-input:focus{outline:none;border-color:var(--primary)}
+#dm-input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
 .btn{
   display:flex;align-items:center;justify-content:center;gap:8px;
-  width:100%;padding:14px;margin-top:10px;
-  border:none;border-radius:var(--radius);
-  font-size:1rem;font-weight:700;cursor:pointer;font-family:inherit;
+  width:100%;min-height:50px;padding:13px 14px;margin-top:10px;
+  border:none;border-radius:var(--r);
+  font-size:.97rem;font-weight:700;cursor:pointer;font-family:inherit;
+  letter-spacing:-.01em;transition:background .12s ease;
 }
-.btn:disabled{opacity:.5;cursor:default}
-.btn-primary{background:var(--primary);color:#fff;box-shadow:var(--shadow)}
-.btn-primary:active{background:var(--primary-dark)}
-.btn-outline{background:var(--card);color:var(--primary);border:1.5px solid var(--primary)}
-.btn-outline:active{background:var(--primary-light)}
-.hint{font-size:.8rem;color:var(--text-sub);margin-top:10px;line-height:1.6;text-align:center}
+.btn:disabled{opacity:.45;cursor:default}
+/* 주 동작 — 한 화면에 하나만 */
+.btn-primary{background:var(--primary);color:var(--on-primary)}
+.btn-primary:active{background:var(--primary-strong)}
+/* 보조 동작 — 테두리 없이 은은하게 */
+.btn-outline{background:var(--surface);color:var(--text);border:none}
+.btn-outline:active{background:var(--border)}
+/* 가장 약한 동작 */
+.btn-quiet{background:none;color:var(--text-sub);border:none;font-weight:600}
+.btn-quiet:active{background:var(--surface)}
+.hint{font-size:.78rem;color:var(--text-dim);margin-top:12px;line-height:1.65;text-align:center}
 
-/* AI 분석 중 로딩 오버레이 */
+/* AI 분석 중 가림막 */
 #loading{
   position:fixed;inset:0;z-index:60;display:none;
-  background:rgba(255,255,255,.85);
+  background:color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter:blur(2px);
   flex-direction:column;align-items:center;justify-content:center;gap:16px;
 }
 #loading.on{display:flex}
 .spinner{
-  width:44px;height:44px;border-radius:50%;
-  border:4px solid var(--primary-light);border-top-color:var(--primary);
+  width:40px;height:40px;border-radius:50%;
+  border:3px solid var(--border);border-top-color:var(--primary);
   animation:spin .8s linear infinite;
 }
 @keyframes spin{to{transform:rotate(360deg)}}
-#loading p{font-weight:700;color:var(--primary)}
+#loading p{font-weight:700;color:var(--text)}
 
-/* ---------- 2. 검토 화면 ---------- */
-.card-wrap{position:relative;margin-bottom:12px;border-radius:var(--radius);overflow:hidden}
-.card-del-bg{  /* 스와이프 시 뒤에 보이는 빨간 삭제 배경 */
-  position:absolute;inset:0;background:var(--danger);border-radius:var(--radius);
+/* ---------- 카드 공통 ---------- */
+.card-wrap{position:relative;margin-bottom:10px;border-radius:var(--r);overflow:hidden}
+.card-del-bg{
+  position:absolute;inset:0;background:var(--danger-solid);border-radius:var(--r);
   display:flex;align-items:center;justify-content:flex-end;
-  color:#fff;font-weight:700;padding-right:22px;font-size:.95rem;
+  color:#fff;font-weight:700;padding-right:22px;font-size:.9rem;
 }
 .card{
-  position:relative;background:var(--card);border-radius:var(--radius);
-  box-shadow:var(--shadow);padding:14px;
+  position:relative;background:var(--card);border-radius:var(--r);
+  border:1px solid var(--border);box-shadow:var(--shadow);padding:14px;
   transition:transform .18s ease;touch-action:pan-y;
 }
 .card-top{display:flex;align-items:flex-start;gap:8px}
+/* 출처 배지 — 색으로 구분하지 않고 글자로 구분한다 */
 .type-badge{
-  flex-shrink:0;font-size:.7rem;font-weight:700;padding:3px 8px;border-radius:20px;
-  color:#fff;margin-top:2px;
+  flex-shrink:0;font-size:.69rem;font-weight:700;padding:3px 8px;border-radius:999px;
+  background:var(--surface);color:var(--text-sub);margin-top:2px;
 }
 .card-title{
-  flex:1;border:none;background:none;font-size:.98rem;font-weight:700;
-  font-family:inherit;color:var(--text);width:100%;padding:2px 0;
+  flex:1;border:none;background:none;font-size:.96rem;font-weight:700;
+  font-family:inherit;color:var(--text);width:100%;padding:2px 0;line-height:1.45;
 }
 .card-title:focus{outline:none;border-bottom:1.5px dashed var(--primary)}
 .card-x{
-  flex-shrink:0;background:none;border:none;color:var(--text-sub);
-  font-size:1.05rem;cursor:pointer;padding:2px 4px;
+  flex-shrink:0;background:none;border:none;color:var(--text-dim);
+  font-size:1rem;cursor:pointer;padding:4px 6px;
 }
 .card-url{
-  font-size:.78rem;color:var(--primary);margin-top:6px;
+  font-size:.76rem;color:var(--text-dim);margin-top:6px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;
 }
-.card-memo{font-size:.82rem;color:var(--text-sub);margin-top:6px;line-height:1.45;word-break:break-all;white-space:pre-wrap}
-/* 폴더 칩 줄: 가로로 밀지 않고 여러 줄로 접는다
-   (스크롤바를 숨겨 두면 PC 마우스로는 옆으로 밀 방법이 없어 가려진 폴더를 못 고른다) */
+.card-memo{font-size:.81rem;color:var(--text-sub);margin-top:6px;line-height:1.5;word-break:break-all;white-space:pre-wrap}
+
+/* ---------- 칩(고르는 단추) ---------- */
 .chip-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chip{
-  flex-shrink:0;font-size:.78rem;font-weight:600;padding:6px 12px;
-  border-radius:20px;border:1.5px solid var(--border);
+  flex-shrink:0;font-size:.78rem;font-weight:600;padding:9px 14px;
+  border-radius:999px;border:1px solid var(--border);
   background:var(--card);color:var(--text-sub);cursor:pointer;font-family:inherit;
+  line-height:1.2;transition:background .12s ease;
 }
-.chip.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.chip:active{background:var(--surface)}
+.chip.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.chip.tag-on{background:var(--text);border-color:var(--text);color:var(--card)}
+/* 칩이 많을 때 접어 두는 「＋ 더보기」 */
+.chip.more{border-style:dashed;color:var(--text-dim)}
 .empty{
-  text-align:center;color:var(--text-sub);padding:60px 20px;line-height:1.8;font-size:.92rem;
+  text-align:center;color:var(--text-dim);padding:56px 20px;line-height:1.8;font-size:.9rem;
 }
-.empty .big{font-size:2.4rem;display:block;margin-bottom:8px}
+.empty .big{font-size:2.4rem;display:block;margin-bottom:10px;opacity:.75}
 
-/* ---------- 3. 보관함 화면 ---------- */
-#search{
-  width:100%;padding:12px 16px;border:1.5px solid var(--border);
-  border-radius:var(--radius);font-size:.95rem;font-family:inherit;
-  background:var(--card);box-shadow:var(--shadow);
+/* ---------- 찾기 칸 ---------- */
+#search,#todo-search,#find-input,.shop-add input{
+  width:100%;padding:12px 15px;border:1px solid var(--border);
+  border-radius:var(--r);font-size:.93rem;font-family:inherit;
+  background:var(--card);color:var(--text);
 }
-#search:focus{outline:none;border-color:var(--primary)}
-#folder-filter{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
-.archive-card{
-  background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);
-  padding:14px;margin-bottom:10px;cursor:pointer;
+#search:focus,#todo-search:focus,#find-input:focus,.shop-add input:focus{
+  outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft);
 }
-.archive-head{display:flex;align-items:flex-start;gap:8px}
-.archive-title{flex:1;font-size:.96rem;font-weight:700;line-height:1.4;word-break:break-all}
-/* 모두 찾기 결과 */
-#find-input{
-  width:100%;padding:12px 14px;border:1.5px solid var(--border);border-radius:var(--radius);
-  font-size:.95rem;font-family:inherit;background:var(--card);color:var(--text);
+#folder-filter,#memo-filter,#todo-filter{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}
+#memo-folder-filter,#todo-cat-filter,#shop-filter{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.filter-label{font-size:.69rem;font-weight:700;color:var(--text-dim);margin:13px 2px 6px}
+
+/* ---------- 목록 카드 (보관함·메모·할 일·장바구니 공통) ---------- */
+.archive-card,.memo-card,.todo-item,.shop-item{
+  background:var(--card);border:1px solid var(--border);border-radius:var(--r);
+  box-shadow:var(--shadow);padding:13px 14px;margin-bottom:8px;cursor:pointer;
 }
-#find-input:focus{outline:none;border-color:var(--primary)}
-.find-group{margin-top:16px}
-.find-group h3{font-size:.8rem;color:var(--text-sub);margin-bottom:6px}
-.find-row{
-  display:flex;align-items:flex-start;gap:8px;padding:10px 2px;
-  border-bottom:1px solid var(--border);cursor:pointer;
+.archive-head,.memo-card-head{display:flex;align-items:flex-start;gap:8px}
+.archive-title,.memo-card-title{flex:1;font-size:.94rem;font-weight:700;line-height:1.5;word-break:break-all}
+.archive-card.opened .archive-title{color:var(--text-sub);font-weight:600}
+.archive-card.picked{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-soft)}
+.quiet-icon{filter:grayscale(1);opacity:.42}
+.quiet-icon:active{filter:none;opacity:1}
+.archive-menu-btn{
+  background:none;border:none;font-size:1.05rem;color:var(--text-dim);cursor:pointer;
+  min-width:38px;min-height:38px;margin:-8px -8px 0 0;line-height:1;
+  display:inline-flex;align-items:center;justify-content:center;
 }
-.find-row:active{background:var(--primary-light)}
-.find-row .ft{flex:1;min-width:0;font-size:.92rem;font-weight:600;line-height:1.4;word-break:break-all}
-.find-row .fs{display:block;font-size:.76rem;color:var(--text-sub);font-weight:400;margin-top:3px;word-break:break-all}
-.find-more{font-size:.78rem;color:var(--text-sub);padding:8px 2px}
-/* 여러 개 고르기 도구줄 */
-.bulk-bar{
-  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
-  background:var(--primary-light);border-radius:var(--radius);
-  padding:10px 12px;margin:10px 0;
+.archive-meta,.memo-card-meta,.todo-meta,.shop-meta{
+  display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap;
 }
-.bulk-bar b{font-size:.9rem;color:var(--primary-dark)}
-.bulk-bar .mini-btn{background:var(--card)}
-.archive-card.picked{outline:2.5px solid var(--primary);outline-offset:-2px}
-.pick-box{
-  flex-shrink:0;width:22px;height:22px;margin-top:1px;accent-color:var(--primary);
+.archive-date,.archive-domain{font-size:.72rem;color:var(--text-dim)}
+
+/* 작은 꼬리표 — 전부 같은 모양, 색은 쓰지 않는다 */
+.folder-tag,.store-tag,.tagpill,.price-tag,.due{
+  font-size:.71rem;font-weight:700;padding:3px 9px;border-radius:999px;
+  background:var(--surface);color:var(--text-sub);line-height:1.5;
 }
-/* 열어본 횟수 배지 — 아직 안 연 링크에는 아무것도 붙지 않는다 */
+.tagpill.auto{color:var(--text-dim)}
+.tagpill.x{cursor:pointer}
+.price-tag{font-variant-numeric:tabular-nums;color:var(--text)}
+/* 날짜는 급한 것만 색으로 알린다 */
+.due.over{background:var(--danger-soft);color:var(--danger)}
+.due.today{background:var(--warn-soft);color:var(--warn)}
+.due.soon{background:var(--primary-soft);color:var(--primary-strong)}
+/* 열어본 횟수 */
 .open-badge{
   flex-shrink:0;align-self:flex-start;margin-top:2px;
   min-width:20px;height:20px;padding:0 6px;border-radius:10px;
-  background:var(--primary-light);color:var(--primary-dark);
-  font-size:.7rem;font-weight:800;line-height:20px;text-align:center;
+  background:var(--surface);color:var(--text-sub);
+  font-size:.68rem;font-weight:800;line-height:20px;text-align:center;
+  font-variant-numeric:tabular-nums;
 }
-.archive-card.opened .archive-title{color:var(--text-sub);font-weight:600}
-.archive-menu-btn{background:none;border:none;font-size:1.1rem;color:var(--text-sub);cursor:pointer;padding:0 4px}
-.archive-meta{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
-.folder-tag{font-size:.72rem;font-weight:700;color:var(--primary);background:var(--primary-light);padding:3px 9px;border-radius:20px}
-.archive-date{font-size:.72rem;color:var(--text-sub)}
-.archive-domain{font-size:.72rem;color:var(--text-sub)}
+.star-btn{
+  background:none;border:none;font-size:1.15rem;cursor:pointer;
+  min-width:38px;min-height:38px;margin:-7px -7px 0 0;
+  flex-shrink:0;line-height:1;filter:grayscale(1);opacity:.3;
+  display:inline-flex;align-items:center;justify-content:center;
+}
+.star-btn.on{filter:none;opacity:1}
 
-/* ---------- 모달(설정/폴더관리/항목메뉴) ---------- */
+/* ---------- 여러 개 고르기 도구줄 ---------- */
+.bulk-bar{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  background:var(--primary-soft);border-radius:var(--r);
+  padding:10px 12px;margin:10px 0;
+}
+.bulk-bar b{font-size:.88rem;color:var(--primary-strong)}
+.bulk-bar .mini-btn{background:var(--card)}
+.pick-box{flex-shrink:0;width:22px;height:22px;margin-top:1px;accent-color:var(--primary)}
+
+/* ---------- 모두 찾기 결과 ---------- */
+.find-group{margin-top:18px}
+.find-group h3{font-size:.76rem;font-weight:700;color:var(--text-dim);margin-bottom:4px}
+.find-row{
+  display:flex;align-items:flex-start;gap:8px;padding:11px 2px;
+  border-bottom:1px solid var(--border);cursor:pointer;
+}
+.find-row:active{background:var(--surface)}
+.find-row .ft{flex:1;min-width:0;font-size:.9rem;font-weight:600;line-height:1.5;word-break:break-all}
+.find-row .fs{display:block;font-size:.75rem;color:var(--text-dim);font-weight:400;margin-top:3px;word-break:break-all}
+.find-more{font-size:.76rem;color:var(--text-dim);padding:8px 2px}
+
+/* ---------- 모달(설정·폴더관리·항목메뉴) ---------- */
 .modal-bg{
   position:fixed;inset:0;z-index:50;display:none;
-  background:rgba(30,34,53,.45);align-items:flex-end;justify-content:center;
+  background:rgba(10,11,14,.5);align-items:flex-end;justify-content:center;
 }
 .modal-bg.on{display:flex}
 .modal{
   background:var(--card);border-radius:20px 20px 0 0;width:100%;max-width:560px;
   max-height:86vh;overflow-y:auto;padding:20px 18px 30px;
   animation:up .22s ease;
+  padding-bottom:calc(30px + env(safe-area-inset-bottom));
 }
 @keyframes up{from{transform:translateY(40px);opacity:.5}to{transform:none;opacity:1}}
-.modal h2{font-size:1.05rem;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center}
-.modal h2 button{background:none;border:none;font-size:1.2rem;cursor:pointer;color:var(--text-sub)}
+.modal h2{font-size:1.02rem;font-weight:800;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:10px;line-height:1.45}
+.modal h2 button{
+  background:none;border:none;font-size:1.1rem;cursor:pointer;color:var(--text-dim);
+  width:36px;height:36px;flex-shrink:0;border-radius:50%;
+}
+.modal h2 button:active{background:var(--surface)}
 .field{margin-bottom:14px}
-.field label{display:block;font-size:.8rem;font-weight:700;color:var(--text-sub);margin-bottom:6px}
+.field label{display:block;font-size:.78rem;font-weight:700;color:var(--text-sub);margin-bottom:6px}
 .field input,.field select,.field textarea{
-  width:100%;padding:11px 12px;border:1.5px solid var(--border);border-radius:10px;
+  width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:var(--r-sm);
   font-size:.92rem;font-family:inherit;background:var(--card);color:var(--text);
 }
-.field textarea{resize:none;line-height:1.5;overflow-y:auto;display:block}
-.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--primary)}
-.folder-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--border)}
-.folder-row span{flex:1;font-size:.92rem;font-weight:600}
-.folder-row small{color:var(--text-sub);font-size:.75rem}
-.mini-btn{
-  background:var(--primary-light);border:none;border-radius:8px;padding:6px 10px;
-  font-size:.78rem;font-weight:700;color:var(--primary);cursor:pointer;font-family:inherit;
+.field textarea{resize:none;line-height:1.6;overflow-y:auto;display:block}
+.field input:focus,.field select:focus,.field textarea:focus{
+  outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft);
 }
-.mini-btn.red{background:#FEE2E2;color:var(--danger)}
+.folder-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--border)}
+.folder-row span{flex:1;font-size:.91rem;font-weight:600}
+.folder-row small{color:var(--text-dim);font-size:.74rem}
+.mini-btn{
+  background:var(--surface);border:none;border-radius:var(--r-sm);padding:9px 12px;min-height:36px;
+  font-size:.77rem;font-weight:700;color:var(--text);cursor:pointer;font-family:inherit;
+}
+.mini-btn:active{background:var(--border)}
+.mini-btn.red{background:var(--danger-soft);color:var(--danger)}
+.mini-btn.off{background:var(--surface);color:var(--text-dim)}
 .menu-item{
   display:block;width:100%;text-align:left;background:none;border:none;
-  padding:14px 6px;font-size:.98rem;font-weight:600;font-family:inherit;
+  padding:15px 6px;font-size:.96rem;font-weight:600;font-family:inherit;
   border-bottom:1px solid var(--border);cursor:pointer;color:var(--text);
 }
+.menu-item:active{background:var(--surface)}
 .menu-item.red{color:var(--danger)}
 
 /* ---------- 하단 탭 ---------- */
@@ -249,154 +370,143 @@ nav{
   padding-bottom:env(safe-area-inset-bottom);
 }
 nav button{
-  flex:1;background:none;border:none;padding:9px 0 8px;cursor:pointer;
-  font-family:inherit;font-size:.72rem;font-weight:700;color:var(--text-sub);
-  display:flex;flex-direction:column;align-items:center;gap:2px;position:relative;
+  flex:1;background:none;border:none;padding:8px 0 7px;cursor:pointer;
+  font-family:inherit;font-size:.68rem;font-weight:700;color:var(--text-dim);
+  display:flex;flex-direction:column;align-items:center;gap:3px;position:relative;
+  min-height:56px;justify-content:center;letter-spacing:-.02em;
 }
-nav button .ni{font-size:1.3rem}
+nav button .ni{font-size:1.25rem;line-height:1;filter:grayscale(1);opacity:.5;transition:opacity .12s ease}
+nav button.on .ni{filter:none;opacity:1}
 nav button.on{color:var(--primary)}
+nav button[hidden]{display:none}
 .badge{
-  position:absolute;top:4px;right:calc(50% - 24px);
-  background:var(--danger);color:#fff;font-size:.62rem;font-weight:800;
+  position:absolute;top:5px;right:calc(50% - 22px);
+  background:var(--danger-solid);color:#fff;font-size:.6rem;font-weight:800;
   min-width:16px;height:16px;border-radius:9px;
   display:flex;align-items:center;justify-content:center;padding:0 4px;
 }
 
 /* ---------- 토스트 ---------- */
 #toast{
-  position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(20px);
-  background:var(--text);color:#fff;font-size:.85rem;font-weight:600;
+  position:fixed;bottom:84px;left:50%;transform:translateX(-50%) translateY(20px);
+  background:var(--text);color:var(--card);font-size:.84rem;font-weight:600;
   padding:11px 20px;border-radius:24px;opacity:0;pointer-events:none;
   transition:all .25s ease;z-index:70;white-space:nowrap;max-width:90vw;
   overflow:hidden;text-overflow:ellipsis;
 }
 #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 
-/* ---------- 4. 메모 화면 ---------- */
-#memo-filter{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
-#memo-folder-filter{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 4px}
-.memo-card{
-  background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);
-  padding:14px;margin-bottom:10px;cursor:pointer;
+/* ---------- 메모 ---------- */
+.memo-card-body{
+  font-size:.82rem;color:var(--text-sub);margin-top:6px;line-height:1.6;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
 }
-.memo-card-head{display:flex;align-items:flex-start;gap:8px}
-.memo-card-title{flex:1;font-size:.96rem;font-weight:700;line-height:1.4;word-break:break-all}
-.memo-card-body{font-size:.83rem;color:var(--text-sub);margin-top:6px;line-height:1.5;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.memo-card-meta{display:flex;align-items:center;gap:6px;margin-top:9px;flex-wrap:wrap}
-.tagpill{font-size:.71rem;font-weight:700;color:var(--primary);background:var(--primary-light);padding:3px 9px;border-radius:20px}
-.tagpill.auto{color:var(--text-sub);background:#F1F2F6}
-.tagpill.x{cursor:pointer}
+/* 메모 통계 — 접어 둘 수 있는 한 줄 */
 .memo-stats{
-  display:flex;gap:10px;background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);
-  padding:11px 14px;margin-bottom:10px;
+  display:flex;gap:4px;background:none;border:none;box-shadow:none;
+  padding:0;margin:0 0 10px;
 }
-.memo-stats div{flex:1;text-align:center;line-height:1.3}
-.memo-stats b{display:block;font-size:1.05rem;color:var(--primary);font-variant-numeric:tabular-nums}
-.memo-stats span{font-size:.68rem;color:var(--text-sub)}
+.memo-stats div{
+  flex:1;text-align:center;line-height:1.35;background:var(--card);
+  border:1px solid var(--border);border-radius:var(--r-sm);padding:8px 4px;
+}
+.memo-stats b{display:block;font-size:.98rem;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
+.memo-stats span{font-size:.65rem;color:var(--text-dim)}
 .fab{
-  position:fixed;right:calc(50% - 280px + 16px);bottom:80px;z-index:41;
-  width:56px;height:56px;border-radius:50%;border:none;cursor:pointer;
-  background:var(--primary);color:#fff;font-size:1.6rem;line-height:1;
-  box-shadow:0 4px 14px rgba(79,70,229,.45);
+  position:fixed;right:calc(50% - 280px + 16px);bottom:82px;z-index:41;
+  width:54px;height:54px;border-radius:50%;border:none;cursor:pointer;
+  background:var(--primary);color:var(--on-primary);font-size:1.5rem;line-height:1;
+  box-shadow:var(--shadow-lift);
 }
 @media(max-width:592px){.fab{right:16px}}
+.memo-toolbar{display:flex;gap:7px;align-items:center;margin:12px 0 2px}
+.memo-toolbar select{
+  flex:1;min-width:0;padding:10px 10px;border:1px solid var(--border);border-radius:var(--r-sm);
+  font-family:inherit;font-size:.84rem;background:var(--card);color:var(--text);
+}
+.memo-toolbar select:focus{outline:none;border-color:var(--primary)}
+.memo-toolbar .mini-btn{white-space:nowrap;padding:10px 11px}
+#memo-empty-trash{margin-top:4px}
 
-/* ---------- 5. 메모 편집 화면 ---------- */
-.edit-bar{display:flex;align-items:center;gap:6px;margin:6px 0 10px}
+/* ---------- 메모 편집 화면 ---------- */
+.edit-bar{display:flex;align-items:center;gap:4px;margin:6px 0 10px}
 .edit-bar .grow{flex:1}
-.icon-sm{background:none;border:none;font-size:1.15rem;cursor:pointer;padding:6px;border-radius:8px;color:var(--text-sub)}
-.icon-sm.on{background:var(--primary-light)}
+.icon-sm{
+  background:none;border:none;font-size:1.1rem;cursor:pointer;color:var(--text-sub);
+  width:38px;height:38px;border-radius:var(--r-sm);line-height:1;
+}
+.icon-sm.on{background:var(--primary-soft);color:var(--primary)}
 #memo-title{
-  width:100%;padding:12px 14px;border:1.5px solid var(--border);border-radius:var(--radius);
-  font-size:1rem;font-weight:700;font-family:inherit;background:var(--card);box-shadow:var(--shadow);color:var(--text);
+  width:100%;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r);
+  font-size:1rem;font-weight:700;font-family:inherit;background:var(--card);color:var(--text);
 }
 #memo-body{
   width:100%;min-height:240px;resize:vertical;margin-top:10px;
-  border:1.5px solid var(--border);border-radius:var(--radius);
-  padding:14px;font-size:.95rem;line-height:1.65;font-family:inherit;
-  background:var(--card);box-shadow:var(--shadow);color:var(--text);
+  border:1px solid var(--border);border-radius:var(--r);
+  padding:14px;font-size:.95rem;line-height:1.7;font-family:inherit;
+  background:var(--card);color:var(--text);
 }
-#memo-title:focus,#memo-body:focus{outline:none;border-color:var(--primary)}
+#memo-title:focus,#memo-body:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
 .tag-input-row{display:flex;gap:8px;margin-top:10px}
 .tag-input-row input{
-  flex:1;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;
-  font-size:.88rem;font-family:inherit;background:var(--card);color:var(--text);
+  flex:1;padding:11px 12px;border:1px solid var(--border);border-radius:var(--r-sm);
+  font-size:.87rem;font-family:inherit;background:var(--card);color:var(--text);
 }
 .tag-input-row input:focus{outline:none;border-color:var(--primary)}
-.panel{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;margin-top:12px}
-.panel h3{font-size:.82rem;color:var(--text-sub);margin-bottom:8px}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:14px;margin-top:12px}
+.panel h3{font-size:.78rem;font-weight:700;color:var(--text-dim);margin-bottom:8px}
 .panel ul{margin:0;padding-left:18px}
-.panel li{font-size:.88rem;line-height:1.6;margin-bottom:4px}
-.todo-row{display:flex;align-items:flex-start;gap:9px;padding:7px 0}
-.todo-row input{width:19px;height:19px;flex-shrink:0;margin-top:1px;accent-color:var(--primary)}
-.todo-row label{flex:1;font-size:.9rem;line-height:1.45}
-.todo-row.done label{text-decoration:line-through;color:var(--text-sub)}
-.todo-row button{background:none;border:none;color:var(--text-sub);cursor:pointer;font-size:.95rem;padding:0 2px}
-.save-mark{font-size:.72rem;color:var(--text-sub);white-space:nowrap}
+.panel li{font-size:.87rem;line-height:1.65;margin-bottom:4px}
+.todo-row{display:flex;align-items:flex-start;gap:9px;padding:8px 0}
+.todo-row input{width:19px;height:19px;flex-shrink:0;margin-top:2px;accent-color:var(--primary)}
+.todo-row label{flex:1;font-size:.89rem;line-height:1.55}
+.todo-row.done label{text-decoration:line-through;color:var(--text-dim)}
+.todo-row button{background:none;border:none;color:var(--text-dim);cursor:pointer;font-size:.95rem;padding:0 2px}
+.save-mark{font-size:.72rem;color:var(--text-dim);white-space:nowrap}
 
-/* ---------- 6. 할 일 화면 ---------- */
-.todo-add{display:flex;align-items:flex-start;gap:8px;margin:4px 0 2px}
+/* ---------- 할 일 ---------- */
+.todo-add,.shop-add{display:flex;align-items:flex-start;gap:8px;margin:4px 0 2px}
 .todo-add textarea{
-  flex:1;min-width:0;padding:12px 14px;border:1.5px solid var(--border);border-radius:var(--radius);
-  font-size:.95rem;font-family:inherit;background:var(--card);box-shadow:var(--shadow);color:var(--text);
-  resize:none;line-height:1.5;max-height:170px;overflow-y:auto;display:block;
+  flex:1;min-width:0;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r);
+  font-size:.94rem;font-family:inherit;background:var(--card);color:var(--text);
+  resize:none;line-height:1.6;min-height:50px;max-height:170px;overflow-y:auto;display:block;
 }
-.todo-add textarea:focus{outline:none;border-color:var(--primary)}
-/* ＋ 버튼이 .btn 의 width:100% 를 물려받아 입력칸을 밀어내지 않도록 고정 폭으로 */
-.todo-add button{flex:0 0 auto;width:auto;margin:0;padding:0 20px;min-height:48px;font-size:1.25rem;font-weight:800}
-#todo-search{
-  width:100%;padding:12px 16px;border:1.5px solid var(--border);border-radius:var(--radius);
-  font-size:.95rem;font-family:inherit;background:var(--card);box-shadow:var(--shadow);color:var(--text);
+.todo-add textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
+/* ＋ 버튼이 .btn 의 width:100% 를 물려받아 입력칸을 밀어내지 않도록 고정 폭 */
+.todo-add button,.shop-add button{flex:0 0 auto;width:auto;margin:0;padding:0 18px;min-height:50px}
+.todo-add button{font-size:1.2rem;font-weight:800}
+.todo-item,.shop-item{display:flex;align-items:flex-start;gap:11px}
+.todo-item input[type=checkbox],.shop-item input[type=checkbox]{
+  width:22px;height:22px;flex-shrink:0;margin-top:2px;accent-color:var(--primary);cursor:pointer;
 }
-#todo-search:focus{outline:none;border-color:var(--primary)}
-#todo-filter{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
-#todo-cat-filter{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 4px}
-.todo-item{
-  display:flex;align-items:flex-start;gap:10px;background:var(--card);
-  border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;margin-bottom:8px;
-}
-.todo-item input[type=checkbox]{width:23px;height:23px;flex-shrink:0;margin-top:1px;accent-color:var(--primary)}
-.todo-main{flex:1;min-width:0;cursor:pointer}
-.todo-text{font-size:.95rem;font-weight:600;line-height:1.45;word-break:break-all;white-space:pre-wrap}
-.todo-item.done .todo-text{text-decoration:line-through;color:var(--text-sub)}
-.todo-note{font-size:.8rem;color:var(--text-sub);margin-top:4px;line-height:1.45;word-break:break-all;white-space:pre-wrap}
-.todo-meta{display:flex;align-items:center;gap:6px;margin-top:7px;flex-wrap:wrap}
-.due{font-size:.72rem;font-weight:700;padding:3px 9px;border-radius:20px;background:#F1F2F6;color:var(--text-sub)}
-.due.over{background:#FEE2E2;color:var(--danger)}
-.due.today{background:#FFEDD5;color:#C2410C}
-.due.soon{background:#E0E7FF;color:var(--primary-dark)}
-.star-btn{
-  background:none;border:none;font-size:1.2rem;cursor:pointer;padding:2px 4px;
-  flex-shrink:0;line-height:1;filter:grayscale(1);opacity:.35;
-}
-.star-btn.on{filter:none;opacity:1}
+.todo-main,.shop-main{flex:1;min-width:0;cursor:pointer}
+.todo-text,.shop-title{font-size:.93rem;font-weight:600;line-height:1.55;word-break:break-all}
+.todo-text{white-space:pre-wrap}
+.todo-item.done .todo-text,.shop-item.bought .shop-title{text-decoration:line-through;color:var(--text-dim)}
+.todo-note,.shop-note{font-size:.79rem;color:var(--text-sub);margin-top:4px;line-height:1.55;word-break:break-all}
+.todo-note{white-space:pre-wrap}
 
-/* ---------- 제작자 표시 버튼(공용 모듈) 자리 조정 ----------
-   기본값은 오른쪽 위인데 헤더의 ⚙️ 설정 버튼과 겹쳐서
-   설정 대신 정보 화면이 열리는 일이 있었다. 하단 탭 위 왼쪽으로 내린다.
-   (오른쪽 아래는 메모 ✚ 버튼 자리) */
+/* ---------- 장바구니 요약 ---------- */
+#shop-summary{
+  display:flex;gap:4px;background:none;box-shadow:none;padding:0;margin:12px 0 14px;
+}
+#shop-summary div{
+  flex:1;text-align:center;line-height:1.35;background:var(--card);
+  border:1px solid var(--border);border-radius:var(--r-sm);padding:9px 4px;
+}
+#shop-summary b{display:block;font-size:1rem;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
+#shop-summary span{font-size:.65rem;color:var(--text-dim)}
+
+/* ---------- 제작자 표시 단추(공용 모듈) 자리 ----------
+   기본값은 오른쪽 위인데 헤더의 설정 단추와 겹쳐서 아래 왼쪽으로 내린다.
+   (오른쪽 아래는 메모 ✚ 단추 자리) */
 .otk-bar{
   top:auto !important; right:auto !important; left:12px !important;
   bottom:calc(66px + env(safe-area-inset-bottom)) !important;
-  opacity:.4 !important;
+  opacity:.35 !important;
 }
 .otk-bar:hover,.otk-bar.otk-lit{opacity:1 !important}
-.otk-btn{width:34px !important;height:34px !important;font-size:15px !important}
-
-.memo-card-head .archive-menu-btn{padding:2px 4px;margin:-2px -2px 0 2px;line-height:1}
-#memo-empty-trash{margin-top:4px}
-/* ---------- 메모 정렬/폴더 도구줄 ---------- */
-.memo-toolbar{display:flex;gap:7px;align-items:center;margin:12px 0 2px}
-.memo-toolbar select{
-  flex:1;min-width:0;padding:9px 10px;border:1.5px solid var(--border);border-radius:10px;
-  font-family:inherit;font-size:.85rem;background:var(--card);color:var(--text);
-}
-.memo-toolbar select:focus{outline:none;border-color:var(--primary)}
-.memo-toolbar .mini-btn{white-space:nowrap;padding:9px 11px}
-.memo-toolbar .mini-btn.off{background:#F1F2F6;color:var(--text-sub)}
-.filter-label{font-size:.7rem;font-weight:700;color:var(--text-sub);margin:11px 2px 5px}
-.chip.tag-on{background:#B45309;border-color:#B45309;color:#fff}
+.otk-btn{width:32px !important;height:32px !important;font-size:14px !important}
 </style>
 </head>
 <body>
@@ -415,7 +525,7 @@ nav button.on{color:var(--primary)}
   <section id="view-input" class="view active">
     <p class="section-title">인스타그램 DM 텍스트를 붙여넣으세요</p>
     <textarea id="dm-input" placeholder="DM 대화 전체를 복사해서 여기에 붙여넣기 하세요.&#10;노션 링크, 구글 드라이브, 웹사이트 주소를 자동으로 찾아냅니다."></textarea>
-    <button class="btn btn-outline" onclick="pasteClipboard()">📋 클립보드에서 붙여넣기</button>
+    <button class="btn btn-quiet" onclick="pasteClipboard()">📋 클립보드에서 붙여넣기</button>
     <button class="btn btn-primary" id="btn-extract" onclick="startExtract()">🔍 링크 추출 및 분류 시작</button>
     <button class="btn btn-outline" id="btn-quicksave" onclick="quickSaveLinks()">📥 분류 없이 바로 저장</button>
     <p class="hint" id="input-hint">위 버튼: API 키를 설정하면 AI가 문맥을 읽고 제목·폴더를 정해 줍니다(키가 없으면 키워드 규칙).<br>아래 버튼: 분류도 검토도 없이 링크만 <b>미분류</b>로 바로 보관함에 담습니다.</p>
@@ -438,6 +548,19 @@ nav button.on{color:var(--primary)}
     <div id="archive-list"></div>
     <button class="btn btn-outline" onclick="reclassifyArchive()">✨ AI로 제목·폴더 다시 정리</button>
     <button class="btn btn-outline" onclick="openFolderManager()">🗂️ 폴더 관리</button>
+  </section>
+
+  <!-- ========== 7. 장바구니 화면 ========== -->
+  <section id="view-shop" class="view">
+    <div class="shop-add">
+      <input id="shop-input" type="text" placeholder="사고 싶은 것 주소를 붙여넣고 Enter" onkeydown="onShopKey(event)" autocomplete="off">
+      <button class="btn btn-primary" onclick="addShopFromInput()">담기</button>
+    </div>
+    <button class="btn btn-outline" onclick="pasteShop()">📋 클립보드에서 붙여넣어 담기</button>
+    <div id="shop-summary"></div>
+    <div id="shop-filter"></div>
+    <div id="shop-list"></div>
+    <p class="hint" style="text-align:left">쇼핑 앱에서 <b>공유 → 링크보관함</b> 을 누르면 바로 여기로 들어옵니다. 이름은 자동으로 달리고, 안 되면 직접 고칠 수 있어요.</p>
   </section>
 
   <!-- ========== 4. 메모 화면 ========== -->
@@ -465,7 +588,7 @@ nav button.on{color:var(--primary)}
   <!-- ========== 6. 할 일 화면 ========== -->
   <section id="view-todo" class="view">
     <div class="todo-add">
-      <textarea id="todo-input" rows="1" placeholder="할 일을 쓰고 Enter (줄 바꾸려면 Shift+Enter)" onkeydown="onTodoKey(event)" oninput="autoGrow(this,170)"></textarea>
+      <textarea id="todo-input" rows="1" placeholder="할 일 쓰고 Enter" onkeydown="onTodoKey(event)" oninput="autoGrow(this,170)"></textarea>
       <button class="btn btn-primary" style="margin:0" onclick="addTodo()" title="추가">＋</button>
     </div>
     <input id="todo-search" type="search" placeholder="🔍 할 일 검색" oninput="renderTodoList()" style="margin-top:10px">
@@ -510,6 +633,7 @@ nav button.on{color:var(--primary)}
   <button id="tab-input" class="on" onclick="showView('input')"><span class="ni">✏️</span>입력</button>
   <button id="tab-review" onclick="showView('review')"><span class="ni">🔎</span>검토<span class="badge" id="review-badge" style="display:none">0</span></button>
   <button id="tab-todo" onclick="showView('todo')"><span class="ni">✅</span>할일<span class="badge" id="todo-badge" style="display:none">0</span></button>
+  <button id="tab-shop" onclick="showView('shop')"><span class="ni">🛒</span>쇼핑</button>
   <button id="tab-memo" onclick="showView('memo')"><span class="ni">📝</span>메모</button>
   <button id="tab-archive" onclick="showView('archive')"><span class="ni">📚</span>보관함</button>
 </nav>
@@ -857,6 +981,7 @@ const FBCore = (function(){
   const memoSig = x => JSON.stringify(normalizeMemo(x));
   const memoAt = x => Number(x.updatedAt) || Number(x.createdAt) || 0;
   const todoSig = x => JSON.stringify(normalizeTodo(x));
+  const shopSig = x => JSON.stringify(normalizeShop(x));
 
   /* 원격 링크 문서들을 로컬에 적용한다.
      반환: 새 items / 삭제기록, 로컬이 바뀌었는지, 로컬 쪽이 더 최신이라 올려야 하는지 */
@@ -990,6 +1115,46 @@ const FBCore = (function(){
     return { todos: [...byId.values()], tombsTodos: [...tomb.values()].slice(-300), changed, localNewer };
   }
 
+  /* 원격 장바구니 문서들을 로컬에 적용한다. skipId = 지금 고치는 중인 것 */
+  function applyShop(shop, tombsShop, docs, skipId){
+    const byId = new Map(shop.map(x=>[x.id, x]));
+    const tomb = new Map((tombsShop||[]).map(t=>[t.id, t]));
+    let changed = false, localNewer = false;
+
+    for(const { data } of docs){
+      const id = data && data.id; if(!id) continue;
+      if(id === skipId){ localNewer = true; continue; }
+      const rAt = Number(data.updatedAt) || 0;
+      const local = byId.get(id);
+
+      if(data._deleted){
+        if(local){
+          if(memoAt(local) <= rAt){ byId.delete(id); changed = true; }
+          else localNewer = true;
+        }
+        const t = tomb.get(id);
+        if(!t || t.at < rAt){ tomb.set(id, { id, at: rAt }); changed = true; }
+        continue;
+      }
+      const t = tomb.get(id);
+      if(t && t.at >= rAt && !local){ localNewer = true; continue; }
+      const ns = normalizeShop(data);
+      if(!ns) continue;
+      if(!local){
+        byId.set(id, ns); changed = true;
+        if(t) tomb.delete(id);
+        continue;
+      }
+      const lAt = memoAt(local);
+      if(lAt < rAt || (lAt === rAt && shopSig(ns) > shopSig(local))){
+        byId.set(id, ns); changed = true;
+      }else if(lAt > rAt || shopSig(ns) !== shopSig(local)){
+        localNewer = true;
+      }
+    }
+    return { shop: [...byId.values()], tombsShop: [...tomb.values()].slice(-300), changed, localNewer };
+  }
+
   /* 원격 상태(R)와 비교해 올려야 할 쓰기 목록을 만든다.
      R = { items: Map(key→{updatedAt,sig,deleted}), memos: Map(id→{updatedAt,sig,deleted}), folders: {list,updatedAt}|null } */
   function planPush(L, R){
@@ -1046,6 +1211,24 @@ const FBCore = (function(){
       ops.push(['todos', t.id, { id: t.id, _deleted: true, updatedAt: t.at }]);
     }
 
+    const liveShopIds = new Set(L.shop.map(x=>x.id));
+    for(const x of L.shop){
+      const r = R.shop.get(x.id), at = memoAt(x), ns = normalizeShop(x);
+      if(!ns) continue;
+      const sig = JSON.stringify(ns);
+      if(!r){ ops.push(['shop', x.id, ns]); continue; }
+      if(r.deleted){ if(at > r.updatedAt) ops.push(['shop', x.id, ns]); continue; }
+      if(r.sig === sig) continue;
+      if(at > r.updatedAt || (at === r.updatedAt && sig > r.sig)) ops.push(['shop', x.id, ns]);
+    }
+    for(const t of (L.tombsShop||[])){
+      if(liveShopIds.has(t.id)) continue;
+      const r = R.shop.get(t.id);
+      if(r && r.deleted && r.updatedAt >= t.at) continue;
+      if(r && !r.deleted && r.updatedAt > t.at) continue;
+      ops.push(['shop', t.id, { id: t.id, _deleted: true, updatedAt: t.at }]);
+    }
+
     const rf = R.folders;
     if(!rf || (L.foldersAt > rf.updatedAt && JSON.stringify(rf.list) !== JSON.stringify(L.folders)))
       ops.push(['meta', 'folders', { list: L.folders.slice(), updatedAt: L.foldersAt || Date.now() }]);
@@ -1059,10 +1242,11 @@ const FBCore = (function(){
   function remoteEntry(col, data){
     if(col === 'items') return { updatedAt: String(data.updatedAt || ''), sig: data._deleted ? '' : itemSig(data), deleted: !!data._deleted };
     if(col === 'todos') return { updatedAt: Number(data.updatedAt) || 0, sig: data._deleted ? '' : todoSig(data), deleted: !!data._deleted };
+    if(col === 'shop') return { updatedAt: Number(data.updatedAt) || 0, sig: data._deleted ? '' : shopSig(data), deleted: !!data._deleted };
     return { updatedAt: Number(data.updatedAt) || 0, sig: data._deleted ? '' : memoSig(data), deleted: !!data._deleted };
   }
 
-  return { hash64, itemKey, itemDoc, itemSig, memoSig, todoSig, applyItems, applyMemos, applyTodos, planPush, remoteEntry };
+  return { hash64, itemKey, itemDoc, itemSig, memoSig, todoSig, shopSig, applyItems, applyMemos, applyTodos, applyShop, planPush, remoteEntry };
 })();
 
 /* ---------- Firebase 연결 (화면·SDK) ---------- */
@@ -1077,7 +1261,7 @@ const fb = {
 const FB_FOLDERS_AT = 'linkarchive-folders-at';
 const FB_TODOCATS_AT = 'linkarchive-todocats-at';
 function fbActive(){ return !!(fb.user && fb.db); }
-function fbConnected(){ return fbActive() && fb.synced.items && fb.synced.memos && fb.synced.folders && fb.synced.todos && fb.synced.todocats; }
+function fbConnected(){ return fbActive() && fb.synced.items && fb.synced.memos && fb.synced.folders && fb.synced.todos && fb.synced.todocats && fb.synced.shop; }
 function foldersAt(){ return Number(localStorage.getItem(FB_FOLDERS_AT)) || 0; }
 function setFoldersAt(t){ try{ localStorage.setItem(FB_FOLDERS_AT, String(t)); }catch(e){} }
 function todoCatsAt(){ return Number(localStorage.getItem(FB_TODOCATS_AT)) || 0; }
@@ -1139,8 +1323,8 @@ async function fbLogout(){
 function fbStart(user){
   fbStop(true);
   fb.user = user; fb.db = firebase.firestore();
-  fb.remote = { items: new Map(), memos: new Map(), todos: new Map(), folders: null, todoCats: null };
-  fb.synced = { items: false, memos: false, todos: false, folders: false, todocats: false };
+  fb.remote = { items: new Map(), memos: new Map(), todos: new Map(), shop: new Map(), folders: null, todoCats: null };
+  fb.synced = { items: false, memos: false, todos: false, shop: false, folders: false, todocats: false };
   fb.initialDone = false; fb.error = '';
   settings.fbWanted = true; save(LS.settings, settings);   // 다음에 앱을 열면 GitHub 동기화는 건너뛴다
   clearTimeout(syncTimer);                                  // 예약돼 있던 GitHub 업로드 취소
@@ -1150,6 +1334,7 @@ function fbStart(user){
   fb.unsubs.push(base.collection('items').onSnapshot(opt, fbOnItems, fbListenFail));
   fb.unsubs.push(base.collection('memos').onSnapshot(opt, fbOnMemos, fbListenFail));
   fb.unsubs.push(base.collection('todos').onSnapshot(opt, fbOnTodos, fbListenFail));
+  fb.unsubs.push(base.collection('shop').onSnapshot(opt, fbOnShop, fbListenFail));
   fb.unsubs.push(base.collection('meta').doc('folders').onSnapshot(opt, fbOnFolders, fbListenFail));
   fb.unsubs.push(base.collection('meta').doc('todocats').onSnapshot(opt, fbOnTodoCats, fbListenFail));
 }
@@ -1223,6 +1408,26 @@ function fbOnTodos(snap){
   }
   fbAfterSnapshot('todos', snap);
 }
+function fbOnShop(snap){
+  const docs = [];
+  snap.docChanges().forEach(ch=>{
+    if(ch.type === 'removed'){ fb.remote.shop.delete(ch.doc.id); return; }
+    const d = ch.doc.data();
+    fb.remote.shop.set(ch.doc.id, FBCore.remoteEntry('shop', d));
+    docs.push({ data: d });
+  });
+  if(docs.length){
+    const editing = document.getElementById('item-modal').classList.contains('on') ? editShopId : null;
+    const r = FBCore.applyShop(shop, tombs.shop, docs, editing);
+    if(r.changed){
+      shop = r.shop; tombs.shop = r.tombsShop;
+      save(LS.shop, shop); save(LS.tombs, tombs);
+      if(document.getElementById('view-shop').classList.contains('active')) renderShop();
+    }
+    if(r.localNewer) fbSchedulePush();
+  }
+  fbAfterSnapshot('shop', snap);
+}
 function fbOnTodoCats(snap){
   const d = snap.exists ? snap.data() : null;
   fb.remote.todoCats = d ? { list: Array.isArray(d.list) ? d.list.map(String) : [], updatedAt: Number(d.updatedAt) || 0 } : null;
@@ -1290,6 +1495,7 @@ function fbRerender(changedMemoIds){
   if(document.getElementById('view-archive').classList.contains('active')) renderArchive();
   if(document.getElementById('view-memo').classList.contains('active')) renderMemoView();
   if(document.getElementById('view-todo').classList.contains('active')) renderTodoView();
+  if(document.getElementById('view-shop').classList.contains('active')) renderShop();
   updateTodoBadge();
   if(inMemoEditor()){
     if(!curMemo()){ curMemoId = null; showView('memo'); toast('다른 기기에서 이 메모를 지웠어요'); }
@@ -1309,7 +1515,8 @@ async function fbPushNow(manual){
   if(fb.pushing){ fb.pushAgain = true; return; }
   if(inMemoEditor()) saveMemoEdits();
   const ops = FBCore.planPush({ items, tombsItems: tombs.items, memos, tombsMemos: tombs.memos,
-    todos, tombsTodos: tombs.todos, folders, foldersAt: foldersAt(), todoCats, todoCatsAt: todoCatsAt() }, fb.remote);
+    todos, tombsTodos: tombs.todos, shop, tombsShop: tombs.shop,
+    folders, foldersAt: foldersAt(), todoCats, todoCatsAt: todoCatsAt() }, fb.remote);
   if(!ops.length){
     if(manual) toast('☁️ 실시간 연결 중 · 링크 ' + items.length + '개 · 메모 ' + memos.filter(m=>!m.deleted).length + '개');
     return;
@@ -1375,9 +1582,9 @@ function showFileModeBanner(){
   if(document.getElementById('file-mode-bar')) return;
   const bar = document.createElement('div');
   bar.id = 'file-mode-bar';
-  bar.style.cssText = 'margin:0 16px 8px;padding:10px 12px;border-radius:12px;background:#FEF3C7;color:#92400E;font-size:.82rem;font-weight:700;line-height:1.5';
+  bar.style.cssText = 'margin:0 16px 8px;padding:10px 12px;border-radius:12px;background:var(--warn-soft);color:var(--warn);font-size:.82rem;font-weight:700;line-height:1.5';
   bar.innerHTML = '⚠️ 파일로 열린 앱이에요 — 실시간 동기화가 안 돼요. '
-    + '<a href="' + ONLINE_URL + '" style="color:#B45309;text-decoration:underline">온라인 주소로 열기</a>';
+    + '<a href="' + ONLINE_URL + '" style="color:inherit;text-decoration:underline">온라인 주소로 열기</a>';
   document.querySelector('header').insertAdjacentElement('afterend', bar);
 }
 function renderFbStatus(){
@@ -1399,7 +1606,7 @@ function renderFbStatus(){
     el.innerHTML = (fb.error ? '🔴 <b>문제 있음</b> — ' + esc(fb.error)
                   : fbConnected() ? '🟢 <b>실시간 연결됨</b>' : '⏳ 연결 중…')
       + '<br>계정: ' + esc(fb.user.email || '(이메일 없음)')
-      + '<br>이 기기: 링크 ' + items.length + '개 · 메모 ' + memos.filter(m=>!m.deleted).length + '개 · 할 일 ' + todos.filter(t=>!t.trashed).length + '개'
+      + '<br>이 기기: 링크 ' + items.length + '개 · 메모 ' + memos.filter(m=>!m.deleted).length + '개 · 할 일 ' + todos.filter(t=>!t.trashed).length + '개 · 장바구니 ' + shop.length + '개'
       + (fb.lastAt ? ' · 마지막 반영 ' + new Date(fb.lastAt).toLocaleTimeString('ko-KR') : '')
       + '<br>이 기기에서는 아래 GitHub 동기화가 쉬고 있어요';
     inBtn.style.display = 'none'; outBtn.style.display = '';
@@ -1414,7 +1621,7 @@ function renderFbStatus(){
 /* ============================================================
    상태 및 저장소
    ============================================================ */
-const LS = { items:'linkarchive-items', folders:'linkarchive-folders', settings:'linkarchive-settings', tombs:'linkarchive-tombs', memos:'linkarchive-memos', todos:'linkarchive-todos', todoCats:'linkarchive-todocats' };
+const LS = { items:'linkarchive-items', folders:'linkarchive-folders', settings:'linkarchive-settings', tombs:'linkarchive-tombs', memos:'linkarchive-memos', todos:'linkarchive-todos', todoCats:'linkarchive-todocats', shop:'linkarchive-shop' };
 
 const DEFAULT_TODO_CATS = ['치료준비','서류','공부','집안일','개인'];  // 할 일 전용 카테고리 (링크 폴더와 별개)
 const DEFAULT_FOLDERS = ['작업치료','이스포츠 기획','영양제 정보','생활/주방용품','일반 참고자료'];
@@ -1426,11 +1633,13 @@ let settings = load(LS.settings, { provider:'gemini', apiKey:'', model:'' });
 let memos    = load(LS.memos, []);          // 메모 [{id,title,body,tags,autoTags,todos,summary,pinned,archived,deleted,createdAt,updatedAt}]
 let todos    = load(LS.todos, []);          // 할 일 [{id,text,cat,due,star,note,done,doneAt,trashed,trashedAt,createdAt,updatedAt}]
 let todoCats = load(LS.todoCats, DEFAULT_TODO_CATS.slice());  // 할 일 전용 카테고리 (링크 폴더와 별개)
-let tombs    = load(LS.tombs, { items:[], folders:[], memos:[], todos:[] }); // 삭제 기록 — 동기화 시 다른 기기에도 삭제를 전파
+let shop     = load(LS.shop, []);           // 장바구니 [{id,url,title,store,price,note,star,bought,boughtAt,createdAt,updatedAt}]
+let tombs    = load(LS.tombs, { items:[], folders:[], memos:[], todos:[], shop:[] }); // 삭제 기록 — 동기화 시 다른 기기에도 삭제를 전파
 let pending  = [];                          // 검토 대기 중인 링크
 let currentFilter = '전체';
 if(!Array.isArray(tombs.memos)) tombs.memos = [];   // 예전 버전에서 올라온 기록 보정
 if(!Array.isArray(tombs.todos)) tombs.todos = [];
+if(!Array.isArray(tombs.shop)) tombs.shop = [];
 
 function load(key, fallback){
   try{ const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
@@ -1438,7 +1647,7 @@ function load(key, fallback){
 }
 function save(key, val){ localStorage.setItem(key, JSON.stringify(val)); }
 function persistAll(){
-  save(LS.items, items); save(LS.folders, folders); save(LS.tombs, tombs); save(LS.memos, memos); save(LS.todos, todos);
+  save(LS.items, items); save(LS.folders, folders); save(LS.tombs, tombs); save(LS.memos, memos); save(LS.todos, todos); save(LS.shop, shop);
   fbNoteFolders(); fbSchedulePush();   // 실시간 동기화 (로그인돼 있을 때만 동작)
   scheduleSync(); // 변경이 있으면 잠시 후 자동 동기화 (GitHub — 실시간 동기화 중에는 쉰다)
 }
@@ -1456,7 +1665,9 @@ function showView(name){
   if(name==='archive') renderArchive();
   if(name==='memo') renderMemoView();
   if(name==='todo') renderTodoView();
+  if(name==='shop') renderShop();
   document.getElementById('memo-fab').style.display = (name==='memo') ? '' : 'none';
+  updateBadge();   // 검토 탭을 보일지 말지 화면을 옮길 때마다 다시 정한다
 }
 function toast(msg){
   const t = document.getElementById('toast');
@@ -1469,6 +1680,10 @@ function updateBadge(){
   const b = document.getElementById('review-badge');
   b.style.display = pending.length ? 'flex' : 'none';
   b.textContent = pending.length;
+  // 정리할 링크가 없으면 검토 탭을 감춘다 (단, 지금 보고 있는 중이면 그대로 둔다)
+  const tab = document.getElementById('tab-review');
+  const watching = document.getElementById('view-review').classList.contains('active');
+  tab.hidden = !pending.length && !watching;
 }
 function esc(s){ return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
@@ -1510,14 +1725,14 @@ function extractLinks(text){
 function linkType(url){
   let host = '';
   try{ host = new URL(url).hostname.replace(/^www\./,''); }catch(e){}
-  if(/notion\.(so|site)/.test(host))            return {label:'노션',   color:'#111827'};
-  if(/drive\.google/.test(host))                return {label:'드라이브', color:'#059669'};
-  if(/docs\.google/.test(host))                 return {label:'구글문서', color:'#2563EB'};
-  if(/youtu\.?be/.test(host))                   return {label:'유튜브',  color:'#DC2626'};
-  if(/instagram/.test(host))                    return {label:'인스타',  color:'#C026D3'};
-  if(/open\.kakao/.test(host))                  return {label:'오픈채팅', color:'#CA8A04'};
-  if(/blog\.naver|tistory|brunch/.test(host))   return {label:'블로그',  color:'#16A34A'};
-  return {label:'웹', color:'#6B7280'};
+  if(/notion\.(so|site)/.test(host))            return {label:'노션'};
+  if(/drive\.google/.test(host))                return {label:'드라이브'};
+  if(/docs\.google/.test(host))                 return {label:'구글문서'};
+  if(/youtu\.?be/.test(host))                   return {label:'유튜브'};
+  if(/instagram/.test(host))                    return {label:'인스타'};
+  if(/open\.kakao/.test(host))                  return {label:'오픈채팅'};
+  if(/blog\.naver|tistory|brunch/.test(host))   return {label:'블로그'};
+  return {label:'웹'};
 }
 function domainOf(url){ try{ return new URL(url).hostname.replace(/^www\./,''); }catch(e){ return url; } }
 
@@ -1806,6 +2021,15 @@ function handleShareTarget(){
     toast('주소를 찾지 못했어요 — 내용을 확인해 주세요');
     return;
   }
+  // 쇼핑몰 주소면 장바구니로 보낸다 (공유로 따라온 제목을 상품 이름으로 쓴다)
+  const first = extractLinks(shared)[0];
+  if(first && isShopUrl(first.url)){
+    const sharedTitle = (q.get('title') || '').trim() ||
+      (first.before || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    showView('shop');
+    addToShop(shared, sharedTitle);
+    return;
+  }
   box.value = shared;
   quickSaveLinks();      // 미분류로 바로 저장 + 보관함으로 이동
 }
@@ -1953,7 +2177,7 @@ function renderReview(){
       <div class="card-del-bg">🗑️ 삭제</div>
       <div class="card">
         <div class="card-top">
-          <span class="type-badge" style="background:${t.color}">${t.label}</span>
+          <span class="type-badge">${t.label}</span>
           <input class="card-title" value="${esc(p.title)}" onchange="setPendingTitle(${p.id}, this.value)">
           <button class="card-x" onclick="removePending(${p.id})" title="삭제">✕</button>
         </div>
@@ -2180,12 +2404,14 @@ function renderArchive(){
   live.forEach(it=>{ const f = itemFolderOf(it); if(f) counts[f]=(counts[f]||0)+1; else noneCount++; });
   const starCount = live.filter(it => it.star).length;
   if(!folders.includes(currentFilter) && !['전체','','휴지통','고정'].includes(currentFilter)) currentFilter='전체';
+  // 빈 폴더 칩은 숨긴다 — 지금 고른 칩은 비어 있어도 남겨 둔다
+  const keep = f => (counts[f]||0) > 0 || currentFilter === f;
   filterEl.innerHTML =
     `<button class="chip ${currentFilter==='전체'?'on':''}" onclick="setFilter('전체')">전체 ${live.length}</button>` +
     (starCount ? `<button class="chip ${currentFilter==='고정'?'on':''}" onclick="setFilter('고정')">⭐ 고정 ${starCount}</button>` : '') +
-    folders.map(f=>`<button class="chip ${currentFilter===f?'on':''}" onclick="setFilter('${esc(f)}')">${esc(f)} ${counts[f]||0}</button>`).join('') +
-    `<button class="chip ${currentFilter===''?'on':''}" onclick="setFilter('')">미분류 ${noneCount}</button>` +
-    `<button class="chip ${currentFilter==='휴지통'?'on':''}" onclick="setFilter('휴지통')">🗑️ 휴지통 ${trashCount}</button>`;
+    folders.filter(keep).map(f=>`<button class="chip ${currentFilter===f?'on':''}" onclick="setFilter('${esc(f)}')">${esc(f)} ${counts[f]||0}</button>`).join('') +
+    (noneCount || currentFilter==='' ? `<button class="chip ${currentFilter===''?'on':''}" onclick="setFilter('')">미분류 ${noneCount}</button>` : '') +
+    (trashCount || currentFilter==='휴지통' ? `<button class="chip ${currentFilter==='휴지통'?'on':''}" onclick="setFilter('휴지통')">🗑️ 휴지통 ${trashCount}</button>` : '');
   document.getElementById('archive-empty-trash').style.display = (currentFilter==='휴지통' && trashCount) ? '' : 'none';
 
   // 검색 + 필터 적용
@@ -2222,18 +2448,18 @@ function renderArchive(){
          onclick="${bulkMode ? `togglePick(${it.id})` : `openLink(${it.id})`}">
       <div class="archive-head">
         ${bulkMode ? `<input type="checkbox" class="pick-box" ${bulkPicked.has(it.id)?'checked':''} onclick="event.stopPropagation();togglePick(${it.id})">` : ''}
-        <span class="type-badge" style="background:${t.color}">${t.label}</span>
+        <span class="type-badge">${t.label}</span>
         <span class="archive-title">${it.star ? '⭐ ' : ''}${esc(it.title)}</span>
         ${openCount(it) ? `<span class="open-badge" title="${openCount(it)}번 열어봤어요">${openLabel(it)}</span>` : ''}
         ${bulkMode ? '' : it.file ? `<button class="archive-menu-btn" title="파일 다운로드" onclick="event.stopPropagation();downloadItem(${it.id})">⬇️</button>` : ''}
         ${bulkMode ? '' : it.trashed
           ? `<button class="archive-menu-btn" title="되살리기" onclick="event.stopPropagation();restoreItem(${it.id})">↩️</button>`
-          : `<button class="archive-menu-btn" title="휴지통으로" onclick="event.stopPropagation();trashItem(${it.id})">🗑️</button>`}
+          : `<button class="archive-menu-btn quiet-icon" title="휴지통으로" onclick="event.stopPropagation();trashItem(${it.id})">🗑️</button>`}
         ${bulkMode ? '' : `<button class="archive-menu-btn" onclick="event.stopPropagation();openItemMenu(${it.id})">⋮</button>`}
       </div>
       ${it.memo ? `<p class="card-memo">💬 ${esc(it.memo)}</p>` : ''}
       <div class="archive-meta">
-        <span class="folder-tag"${itemFolderOf(it) ? '' : ' style="background:#F1F2F6;color:var(--text-sub)"'}>${esc(itemFolderOf(it) || '미분류')}</span>
+        <span class="folder-tag">${esc(itemFolderOf(it) || '미분류')}</span>
         ${it.fileKind ? `<span class="archive-domain">📎 ${esc(it.fileKind)}</span>` : ''}
         <span class="archive-domain">${esc(domainOf(it.url))}</span>
         <span class="archive-date">${date}</span>
@@ -2495,10 +2721,11 @@ function renderMemoFolderFilter(){
   let none = 0;
   pool.forEach(m=>{ const f = memoFolderOf(m); if(f) counts[f] = (counts[f]||0)+1; else none++; });
   let html = '<button class="chip ' + (memoFolder==='전체'?'on':'') + '" onclick="setMemoFolder(\'전체\')">전체 ' + pool.length + '</button>';
-  html += folders.map(f=>
+  html += folders.filter(f => (counts[f]||0) > 0 || memoFolder === f).map(f=>
     '<button class="chip ' + (memoFolder===f?'on':'') + '" data-f="' + esc(f) + '" onclick="setMemoFolder(this.dataset.f)">' +
     esc(f) + ' ' + (counts[f]||0) + '</button>').join('');
-  html += '<button class="chip ' + (memoFolder===''?'on':'') + '" onclick="setMemoFolder(\'\')">미분류 ' + none + '</button>';
+  if(none || memoFolder === '')
+    html += '<button class="chip ' + (memoFolder===''?'on':'') + '" onclick="setMemoFolder(\'\')">미분류 ' + none + '</button>';
   document.getElementById('memo-folder-filter').innerHTML = html;
 }
 function setMemoView(v){ memoView = v; renderMemoView(); }
@@ -2540,7 +2767,7 @@ function renderMemoList(){
       (m.body.trim() ? '<div class="memo-card-body">' + esc(m.body.trim()) + '</div>' : '') +
       '<div class="memo-card-meta">' +
         (memoFolderOf(m) ? '<span class="folder-tag">' + esc(memoFolderOf(m)) + '</span>' : '') + tags +
-        (todoLeft ? '<span class="tagpill" style="background:#FEF3C7;color:#B45309">☑ 할일 ' + todoLeft + '</span>' : '') +
+        (todoLeft ? '<span class="tagpill">☑ 할일 ' + todoLeft + '</span>' : '') +
       '</div></div>';
   }).join('');
 }
@@ -2955,14 +3182,20 @@ function renderTodoFilter(){
   const now = Date.now();
   const live = todos.filter(t => !t.done && !t.trashed);
   const today = TodoCore.dayStr(now);
+  const dueSoon = live.filter(t => t.due && t.due <= TodoCore.addDays(today, 7)).length;
+  const dueToday = live.filter(t => t.due && t.due <= today).length;
+  const starN = live.filter(t => t.star).length;
+  const doneN = todos.filter(t => t.done && !t.trashed).length;
+  const trashN = todos.filter(t => t.trashed).length;
+  // 해당하는 할 일이 없는 칩은 숨긴다 (지금 보고 있는 칩은 남긴다)
   const base = [
-    ['all',   '전체 ' + live.length],
-    ['today', '오늘까지 ' + live.filter(t => t.due && t.due <= today).length],
-    ['week',  '이번 주 ' + live.filter(t => t.due && t.due <= TodoCore.addDays(today, 7)).length],
-    ['star',  '⭐ 중요 ' + live.filter(t => t.star).length],
-    ['done',  '✅ 완료함 ' + todos.filter(t => t.done && !t.trashed).length],
-    ['trash', '🗑️ 휴지통 ' + todos.filter(t => t.trashed).length]
-  ];
+    ['all',   '전체 ' + live.length, true],
+    ['today', '오늘까지 ' + dueToday, dueToday > 0],
+    ['week',  '이번 주 ' + dueSoon,  dueSoon > 0],
+    ['star',  '⭐ 중요 ' + starN,    starN > 0],
+    ['done',  '✅ 완료함 ' + doneN,  doneN > 0],
+    ['trash', '🗑️ 휴지통 ' + trashN, trashN > 0]
+  ].filter(b => b[2] || todoView === b[0]);
   document.getElementById('todo-filter').innerHTML = base.map(b =>
     '<button class="chip ' + (todoView===b[0]?'on':'') + '" onclick="setTodoView(\'' + b[0] + '\')">' + esc(b[1]) + '</button>').join('');
 }
@@ -2971,10 +3204,11 @@ function renderTodoCatFilter(){
   const counts = {}; let none = 0;
   pool.forEach(t => { const c = todoCatOf(t); if(c) counts[c] = (counts[c]||0)+1; else none++; });
   let html = '<button class="chip ' + (todoCat==='전체'?'on':'') + '" onclick="setTodoCat(\'전체\')">전체 ' + pool.length + '</button>';
-  html += todoCats.map(c =>
+  html += todoCats.filter(c => (counts[c]||0) > 0 || todoCat === c).map(c =>
     '<button class="chip ' + (todoCat===c?'on':'') + '" data-c="' + esc(c) + '" onclick="setTodoCat(this.dataset.c)">' +
     esc(c) + ' ' + (counts[c]||0) + '</button>').join('');
-  html += '<button class="chip ' + (todoCat===''?'on':'') + '" onclick="setTodoCat(\'\')">미분류 ' + none + '</button>';
+  if(none || todoCat === '')
+    html += '<button class="chip ' + (todoCat===''?'on':'') + '" onclick="setTodoCat(\'\')">미분류 ' + none + '</button>';
   document.getElementById('todo-cat-filter').innerHTML = html;
 }
 function setTodoView(v){ todoView = v; renderTodoView(); }
@@ -3224,6 +3458,281 @@ function saveTodoCats(){
 }
 
 /* ============================================================
+   7. 장바구니 (사고 싶은 것 모으기)
+   - 주소를 담으면 제목을 자동으로 달아 준다
+     ① 공유로 따라온 제목  ② 제목 서버  ③ 가게 이름 + 날짜
+   - 샀어요 체크 · 가격 · ⭐ 살맘 · 가게 이름
+   ============================================================ */
+const TITLE_API = 'https://link-title.ok-gameroom.workers.dev/';
+
+// 주소를 보고 가게 이름을 붙인다 (제목 서버가 못 알려 줄 때 쓰는 대비책)
+const SHOP_HOSTS = [
+  [/(^|\.)coupang\.com$/, '쿠팡'],
+  [/(^|\.)(smartstore|brand|shopping|app\.shopping)\.naver\.com$/, '네이버'],
+  [/(^|\.)naver\.me$/, '네이버'],
+  [/(^|\.)11st\.co\.kr$/, '11번가'],
+  [/(^|\.)gmarket\.co\.kr$/, 'G마켓'],
+  [/(^|\.)auction\.co\.kr$/, '옥션'],
+  [/(^|\.)ssg\.com$/, 'SSG'],
+  [/(^|\.)emart\.com$/, '이마트'],
+  [/(^|\.)homeplus\.co\.kr$/, '홈플러스'],
+  [/(^|\.)musinsa\.com$/, '무신사'],
+  [/(^|\.)oliveyoung\.co\.kr$/, '올리브영'],
+  [/(^|\.)kurly\.com$/, '마켓컬리'],
+  [/(^|\.)aliexpress\.(com|co\.kr)$/, '알리익스프레스'],
+  [/(^|\.)temu\.com$/, '테무'],
+  [/(^|\.)amazon\.(com|co\.jp)$/, '아마존'],
+  [/(^|\.)iherb\.com$/, '아이허브'],
+  [/(^|\.)lotteon\.com$/, '롯데온'],
+  [/(^|\.)ohou\.se$/, '오늘의집'],
+  [/(^|\.)daiso\.co\.kr$/, '다이소'],
+  [/(^|\.)yes24\.com$/, 'YES24'],
+  [/(^|\.)kyobobook\.co\.kr$/, '교보문고'],
+  [/(^|\.)aladin\.co\.kr$/, '알라딘'],
+  [/(^|\.)tmon\.co\.kr$/, '티몬'],
+  [/(^|\.)wemakeprice\.com$/, '위메프'],
+  [/(^|\.)interpark\.com$/, '인터파크']
+];
+function storeOf(url){
+  let h = '';
+  try{ h = new URL(url).hostname.toLowerCase(); }catch(e){ return ''; }
+  for(const [re, name] of SHOP_HOSTS) if(re.test(h)) return name;
+  return h.replace(/^www\./, '');
+}
+function isShopUrl(url){
+  let h = '';
+  try{ h = new URL(url).hostname.toLowerCase(); }catch(e){ return false; }
+  return SHOP_HOSTS.some(([re]) => re.test(h));
+}
+
+// 다른 기기(또는 예전 버전)에서 온 항목에 빠진 칸이 있어도 앱이 깨지지 않게 채워 준다
+function normalizeShop(x){
+  if(!x || !x.id) return null;
+  const at = Number(x.updatedAt) || Number(x.createdAt) || Date.now();
+  return {
+    id: String(x.id),
+    url: String(x.url || ''),
+    title: String(x.title || ''),
+    store: String(x.store || ''),
+    price: Number(x.price) || 0,
+    note: String(x.note || ''),
+    star: !!x.star,
+    bought: !!x.bought, boughtAt: Number(x.boughtAt) || 0,
+    createdAt: Number(x.createdAt) || at,
+    updatedAt: at
+  };
+}
+
+function newShop(url){
+  const now = Date.now();
+  return { id: 's' + now + Math.random().toString(36).slice(2,7), url: String(url || ''),
+           title: '', store: storeOf(url), price: 0, note: '', star: false,
+           bought: false, boughtAt: 0, createdAt: now, updatedAt: now };
+}
+const won = n => (Number(n) || 0).toLocaleString('ko-KR');
+const shopDate = ts => { const d = new Date(ts); return (d.getMonth()+1) + '월 ' + d.getDate() + '일'; };
+// 제목이 비었을 때 임시로 쓸 이름
+function shopFallbackTitle(x){ return (x.store || '링크') + ' · ' + shopDate(x.createdAt); }
+function shopTitleOf(x){ return (x.title || '').trim() || shopFallbackTitle(x); }
+
+/* 제목 서버에 물어본다 — 실패해도 앱은 그대로 돌아간다
+   (일부 사이트는 JSON 이 아닌 오류 글을 돌려주므로 파싱 실패까지 받아낸다) */
+async function askTitle(url){
+  try{
+    const res = await fetch(TITLE_API + '?url=' + encodeURIComponent(url), { cache: 'no-store' });
+    const txt = await res.text();
+    let j = null;
+    try{ j = JSON.parse(txt); }catch(e){ return null; }
+    if(j && j.ok && j.title) return { title: j.title, store: j.store || '' };
+    if(j && j.store) return { title: '', store: j.store };
+    return null;
+  }catch(e){ return null; }
+}
+
+/* ---------- 담기 ---------- */
+let shopView = 'want';   // want = 아직 안 산 것 / star / bought
+
+// 글 안의 주소를 장바구니에 담는다. sharedTitle 은 공유로 따라온 제목(있으면 그대로 쓴다)
+async function addToShop(text, sharedTitle){
+  const links = extractLinks(String(text || ''));
+  if(!links.length){ toast('주소를 찾지 못했어요'); return 0; }
+  const known = new Set(shop.map(x => x.url));
+  const fresh = links.filter(l => !known.has(l.url));
+  if(!fresh.length){ toast('이미 장바구니에 있어요'); return 0; }
+
+  const added = [];
+  fresh.forEach((l, i) => {
+    const x = newShop(l.url);
+    // 공유로 제목이 따라왔으면 그것이 가장 정확하다 (쿠팡처럼 막힌 곳도 이 길로 들어온다)
+    if(i === 0 && sharedTitle) x.title = String(sharedTitle).trim().slice(0, 80);
+    shop.unshift(x); added.push(x);
+  });
+  persistAll(); renderShop();
+  toast(added.length + '개를 장바구니에 담았어요');
+
+  // 제목이 없는 것만 서버에 물어본다 (배경에서 조용히 채운다)
+  for(const x of added){
+    if(x.title) continue;
+    const got = await askTitle(x.url);
+    const cur = shop.find(s => s.id === x.id);
+    if(!cur || cur.title) continue;      // 그 사이 사용자가 직접 적었으면 건드리지 않는다
+    if(got && got.title){ cur.title = got.title; if(got.store) cur.store = got.store; }
+    else if(got && got.store){ cur.store = got.store; }
+    cur.updatedAt = Date.now();
+    persistAll(); renderShop();
+  }
+  return added.length;
+}
+
+function onShopKey(e){ if(e.key === 'Enter'){ e.preventDefault(); addShopFromInput(); } }
+function addShopFromInput(){
+  const el = document.getElementById('shop-input');
+  const v = el.value.trim();
+  if(!v){ toast('주소를 붙여넣어 주세요'); return; }
+  el.value = '';
+  addToShop(v);
+}
+async function pasteShop(){
+  try{
+    const t = await navigator.clipboard.readText();
+    if(!t){ toast('클립보드가 비어 있어요'); return; }
+    document.getElementById('shop-input').value = t.trim();
+    addShopFromInput();
+  }catch(e){ toast('클립보드를 읽지 못했어요 — 직접 붙여넣어 주세요'); }
+}
+
+/* ---------- 화면 ---------- */
+function renderShop(){ renderShopSummary(); renderShopFilter(); renderShopList(); }
+
+function renderShopSummary(){
+  const want = shop.filter(x => !x.bought);
+  const sum = want.reduce((n, x) => n + (Number(x.price) || 0), 0);
+  document.getElementById('shop-summary').innerHTML =
+    '<div><b>' + want.length + '</b><span>사고 싶은 것</span></div>' +
+    '<div><b>' + won(sum) + '</b><span>합계(원)</span></div>' +
+    '<div><b>' + shop.filter(x => x.bought).length + '</b><span>산 것</span></div>';
+}
+function renderShopFilter(){
+  const want = shop.filter(x => !x.bought);
+  const base = [
+    ['want', '사고 싶은 것 ' + want.length],
+    ['star', '⭐ 살맘 ' + want.filter(x => x.star).length],
+    ['bought', '✅ 산 것 ' + shop.filter(x => x.bought).length]
+  ];
+  document.getElementById('shop-filter').innerHTML = base.map(b =>
+    '<button class="chip ' + (shopView===b[0]?'on':'') + '" onclick="setShopView(\'' + b[0] + '\')">' + esc(b[1]) + '</button>').join('');
+}
+function setShopView(v){ shopView = v; renderShop(); }
+
+function shopInView(){
+  if(shopView === 'bought') return shop.filter(x => x.bought).sort((a,b)=>(b.boughtAt||0)-(a.boughtAt||0));
+  const want = shop.filter(x => !x.bought);
+  const list = shopView === 'star' ? want.filter(x => x.star) : want;
+  return list.sort((a,b) => (b.star?1:0)-(a.star?1:0) || (b.createdAt||0)-(a.createdAt||0));
+}
+
+function renderShopList(){
+  const list = shopInView();
+  const el = document.getElementById('shop-list');
+  if(!list.length){
+    const why = shopView === 'bought' ? '아직 산 것이 없어요'
+      : shopView === 'star' ? '살맘 표시한 것이 없어요'
+      : '사고 싶은 것을 담아 보세요<br>주소를 붙여넣거나, 쇼핑 앱에서 공유하면 들어옵니다';
+    el.innerHTML = '<div class="empty"><span class="big">🛒</span>' + why + '</div>';
+    return;
+  }
+  el.innerHTML = list.map(x =>
+    '<div class="shop-item ' + (x.bought?'bought':'') + '">' +
+      '<input type="checkbox" ' + (x.bought?'checked':'') + ' data-id="' + x.id + '"' +
+        ' onchange="toggleShopBought(this.dataset.id, this.checked)" title="샀으면 체크">' +
+      '<div class="shop-main" data-id="' + x.id + '" onclick="openShopLink(this.dataset.id)">' +
+        '<div class="shop-title">' + (x.star?'⭐ ':'') + esc(shopTitleOf(x)) + '</div>' +
+        (x.note ? '<div class="shop-note">' + esc(x.note) + '</div>' : '') +
+        '<div class="shop-meta">' +
+          (x.store ? '<span class="store-tag">' + esc(x.store) + '</span>' : '') +
+          (x.price ? '<span class="price-tag">' + won(x.price) + '원</span>' : '') +
+          '<span class="archive-date">' + shopDate(x.createdAt) + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<button class="archive-menu-btn" data-id="' + x.id + '" onclick="event.stopPropagation();openShopEdit(this.dataset.id)">⋮</button>' +
+    '</div>').join('');
+}
+
+function curShopItem(id){ return shop.find(x => x.id === id) || null; }
+function touchShop(x){ x.updatedAt = Date.now(); persistAll(); }
+
+function openShopLink(id){
+  const x = curShopItem(id); if(!x) return;
+  window.open(x.url, '_blank');
+}
+function toggleShopBought(id, bought){
+  const x = curShopItem(id); if(!x) return;
+  x.bought = bought; x.boughtAt = bought ? Date.now() : 0;
+  touchShop(x); renderShop();
+  toast(bought ? '✅ 샀어요로 옮겼어요' : '다시 사고 싶은 것으로');
+}
+
+/* ---------- 고치기 ---------- */
+let editShopId = null;
+function openShopEdit(id){
+  const x = curShopItem(id); if(!x) return;
+  editShopId = id;
+  document.getElementById('item-modal-body').innerHTML =
+    '<h2 style="word-break:break-all">🛒 ' + esc(shopTitleOf(x)) + ' <button onclick="closeModal(\'item-modal\')">✕</button></h2>' +
+    '<div class="field"><label>이름</label>' +
+      '<textarea id="sh-title" rows="2" oninput="autoGrow(this,160)">' + esc(x.title) + '</textarea></div>' +
+    '<div class="field"><label>가격 (원)</label>' +
+      '<input id="sh-price" type="number" inputmode="numeric" min="0" step="100" value="' + (x.price || '') + '" placeholder="예: 18000"></div>' +
+    '<div class="field"><label>어디서</label>' +
+      '<input id="sh-store" type="text" value="' + esc(x.store) + '" placeholder="쿠팡, 네이버 …"></div>' +
+    '<div class="field"><label>메모</label>' +
+      '<textarea id="sh-note" rows="2" placeholder="없으면 비워 두세요" oninput="autoGrow(this,160)">' + esc(x.note) + '</textarea></div>' +
+    '<div style="display:flex;align-items:center;gap:10px;margin:2px 0 14px">' +
+      '<input id="sh-star" type="checkbox" ' + (x.star?'checked':'') + ' style="width:20px;height:20px;flex-shrink:0">' +
+      '<label for="sh-star" style="margin:0;font-size:.9rem;color:var(--text)">⭐ 꼭 살 것 — 맨 위에 둡니다</label>' +
+    '</div>' +
+    '<button class="btn btn-primary" onclick="applyShopEdit()">저장</button>' +
+    '<button class="btn btn-outline" onclick="refetchShopTitle()">🔄 이름 다시 가져오기</button>' +
+    '<button class="btn btn-outline" onclick="openShopLink(\'' + x.id + '\')">🔗 상품 페이지 열기</button>' +
+    '<button class="menu-item red" style="border:none;text-align:center;margin-top:6px" onclick="deleteShop()">🗑️ 장바구니에서 빼기</button>';
+  document.getElementById('item-modal').classList.add('on');
+  autoGrow(document.getElementById('sh-title'), 160);
+  autoGrow(document.getElementById('sh-note'), 160);
+}
+function applyShopEdit(){
+  const x = curShopItem(editShopId); if(!x) return;
+  x.title = document.getElementById('sh-title').value.trim();
+  x.price = Math.max(0, Number(document.getElementById('sh-price').value) || 0);
+  x.store = document.getElementById('sh-store').value.trim();
+  x.note  = document.getElementById('sh-note').value.trim();
+  x.star  = document.getElementById('sh-star').checked;
+  touchShop(x); closeModal('item-modal'); renderShop();
+  toast('저장했어요');
+}
+async function refetchShopTitle(){
+  const x = curShopItem(editShopId); if(!x) return;
+  toast('이름을 가져오는 중…');
+  const got = await askTitle(x.url);
+  if(got && got.title){
+    x.title = got.title; if(got.store) x.store = got.store;
+    touchShop(x); openShopEdit(x.id); renderShop();
+    toast('이름을 가져왔어요');
+  }else{
+    if(got && got.store){ x.store = got.store; touchShop(x); openShopEdit(x.id); }
+    toast('이 사이트는 이름을 못 가져와요 — 직접 적어 주세요');
+  }
+}
+function deleteShop(){
+  const x = curShopItem(editShopId); if(!x) return;
+  if(!confirm('장바구니에서 뺄까요?\n동기화된 다른 기기에서도 사라집니다.')) return;
+  tombs.shop.push({ id: x.id, at: Date.now() });   // 다른 기기에도 삭제 전파
+  shop = shop.filter(s => s.id !== x.id);
+  editShopId = null;
+  persistAll(); closeModal('item-modal'); renderShop();
+  toast('장바구니에서 뺐어요');
+}
+
+/* ============================================================
    폴더 관리 (추가 / 이름변경 / 삭제)
    ============================================================ */
 function openFolderManager(){
@@ -3378,7 +3887,7 @@ function exportData(){
     '[확인] 넣기 — 나중에 이 파일 하나로 전부 복구됩니다\n' +
     '[취소] 링크만 넣기\n\n' +
     '※ 넣을 경우 파일에 비밀 값이 들어가니 남에게 주지 마세요.');
-  const payload = { items, folders, memos, todos, todoCats, tombs, savedAt: new Date().toISOString() };
+  const payload = { items, folders, memos, todos, todoCats, shop, tombs, savedAt: new Date().toISOString() };
   if(withKeys){
     payload.settings = {
       ghToken: settings.ghToken || '', gistId: settings.gistId || '',
@@ -3425,6 +3934,16 @@ function importData(e){
         else if((t.updatedAt||0) > (prev.updatedAt||0)) tById.set(t.id, t);
       }
       todos = [...tById.values()];
+      // 장바구니 병합 — 같은 id 는 더 최근에 고친 쪽
+      let addedShop = 0;
+      const sById = new Map(shop.map(x=>[x.id, x]));
+      for(const raw of (data.shop||[])){
+        const x = normalizeShop(raw); if(!x) continue;
+        const prev = sById.get(x.id);
+        if(!prev){ sById.set(x.id, x); addedShop++; }
+        else if((x.updatedAt||0) > (prev.updatedAt||0)) sById.set(x.id, x);
+      }
+      shop = [...sById.values()];
       let catAdded = false;
       for(const c of (data.todoCats||[])){ if(!todoCats.includes(c)){ todoCats.push(c); catAdded = true; } }
       if(catAdded) saveTodoCats();
@@ -3438,7 +3957,7 @@ function importData(e){
           restored = true;
         }
       }
-      persistAll(); renderArchive(); renderMemoView(); renderTodoView(); updateTodoBadge();
+      persistAll(); renderArchive(); renderMemoView(); renderTodoView(); renderShop(); updateTodoBadge();
       toast(`가져오기 완료 (새 링크 ${added}개 · 새 메모 ${addedMemo}개 · 새 할 일 ${addedTodo}개)` + (restored ? ' · 토큰 복구됨' : ''));
       if(restored) syncNow(true);
     }catch(err){ toast('백업 파일을 읽지 못했어요'); }
@@ -3793,7 +4312,7 @@ function renderSyncStatus(){
    오래된 서비스워커가 남아 있으면 GitHub 통신이 막히는 문제가 있었다.
    그래서 버전을 확인해 다르면 한 번만 자동으로 완전 새로고침한다.
    ============================================================ */
-const SW_EXPECTED = 'linkarchive-v30';
+const SW_EXPECTED = 'linkarchive-v32';
 
 // 실행 중인 서비스워커의 버전을 물어본다
 async function swVersion(){
