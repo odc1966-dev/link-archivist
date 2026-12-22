@@ -2,8 +2,8 @@
   "name": "링크보관함",
   "short_name": "링크보관함",
   "description": "인스타그램 DM 링크 자동 추출·분류 아카이빙 앱",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/link-archivist/",
+  "scope": "/link-archivist/",
   "display": "standalone",
   "background_color": "#F4F5FA",
   "theme_color": "#4F46E5",
@@ -29,12 +29,13 @@
     }
   ],
   "share_target": {
-    "action": "./",
+    "action": "/link-archivist/",
     "method": "GET",
     "params": {
       "title": "title",
       "text": "text",
       "url": "url"
     }
-  }
+  },
+  "id": "/link-archivist/"
 }
