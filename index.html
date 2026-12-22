@@ -271,7 +271,8 @@ main{flex:1;overflow-y:auto;padding:4px 16px 92px}
 }
 .tagpill.auto{color:var(--text-dim)}
 .tagpill.x{cursor:pointer}
-.price-tag{font-variant-numeric:tabular-nums;color:var(--text)}
+.price-tag{font-variant-numeric:tabular-nums;color:var(--text);cursor:pointer}
+.price-tag.empty{color:var(--text-dim);border:1px dashed var(--border-strong);background:none}
 /* 날짜는 급한 것만 색으로 알린다 */
 .due.over{background:var(--danger-soft);color:var(--danger)}
 .due.today{background:var(--warn-soft);color:var(--warn)}
@@ -1607,6 +1608,7 @@ function renderFbStatus(){
                   : fbConnected() ? '🟢 <b>실시간 연결됨</b>' : '⏳ 연결 중…')
       + '<br>계정: ' + esc(fb.user.email || '(이메일 없음)')
       + '<br>이 기기: 링크 ' + items.length + '개 · 메모 ' + memos.filter(m=>!m.deleted).length + '개 · 할 일 ' + todos.filter(t=>!t.trashed).length + '개 · 장바구니 ' + shop.length + '개'
+      + lastShareLine()
       + (fb.lastAt ? ' · 마지막 반영 ' + new Date(fb.lastAt).toLocaleTimeString('ko-KR') : '')
       + '<br>이 기기에서는 아래 GitHub 동기화가 쉬고 있어요';
     inBtn.style.display = 'none'; outBtn.style.display = '';
@@ -1621,7 +1623,7 @@ function renderFbStatus(){
 /* ============================================================
    상태 및 저장소
    ============================================================ */
-const LS = { items:'linkarchive-items', folders:'linkarchive-folders', settings:'linkarchive-settings', tombs:'linkarchive-tombs', memos:'linkarchive-memos', todos:'linkarchive-todos', todoCats:'linkarchive-todocats', shop:'linkarchive-shop' };
+const LS = { items:'linkarchive-items', folders:'linkarchive-folders', settings:'linkarchive-settings', tombs:'linkarchive-tombs', memos:'linkarchive-memos', todos:'linkarchive-todos', todoCats:'linkarchive-todocats', shop:'linkarchive-shop', lastShare:'linkarchive-lastshare' };
 
 const DEFAULT_TODO_CATS = ['치료준비','서류','공부','집안일','개인'];  // 할 일 전용 카테고리 (링크 폴더와 별개)
 const DEFAULT_FOLDERS = ['작업치료','이스포츠 기획','영양제 정보','생활/주방용품','일반 참고자료'];
@@ -1685,6 +1687,16 @@ function updateBadge(){
   const watching = document.getElementById('view-review').classList.contains('active');
   tab.hidden = !pending.length && !watching;
 }
+// 공유로 마지막에 들어온 글 — 이름이 왜 그렇게 붙었는지 확인용
+function lastShareLine(){
+  const d = load(LS.lastShare, null);
+  if(!d) return '';
+  const part = k => d[k] ? '<br>· ' + k + ': ' + esc(String(d[k]).slice(0, 160)) : '';
+  return '<br><br><b>공유로 마지막에 들어온 글</b> (' + new Date(d.at).toLocaleString('ko-KR') + ')'
+    + (part('title') + part('text') + part('url') || '<br>· (비어 있었어요)')
+    + '<br><button class="mini-btn" style="margin-top:6px" onclick="clearLastShare()">지우기</button>';
+}
+function clearLastShare(){ localStorage.removeItem(LS.lastShare); renderSyncBox && renderSyncBox(); toast('지웠어요'); }
 function esc(s){ return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
 // 모달 바깥(어두운 영역) 터치로 닫기
@@ -2021,13 +2033,15 @@ function handleShareTarget(){
     toast('주소를 찾지 못했어요 — 내용을 확인해 주세요');
     return;
   }
-  // 쇼핑몰 주소면 장바구니로 보낸다 (공유로 따라온 제목을 상품 이름으로 쓴다)
+  // 무엇이 들어왔는지 설정 화면에서 볼 수 있게 마지막 1건만 적어 둔다
+  try{ save(LS.lastShare, { at: Date.now(),
+    title: q.get('title') || '', text: q.get('text') || '', url: q.get('url') || '' }); }catch(e){}
+
+  // 쇼핑몰 주소면 장바구니로 보낸다
   const first = extractLinks(shared)[0];
   if(first && isShopUrl(first.url)){
-    const sharedTitle = (q.get('title') || '').trim() ||
-      (first.before || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     showView('shop');
-    addToShop(shared, sharedTitle);
+    addToShop(shared, (q.get('title') || '').trim(), true);
     return;
   }
   box.value = shared;
@@ -3465,6 +3479,47 @@ function saveTodoCats(){
    ============================================================ */
 const TITLE_API = 'https://link-title.ok-gameroom.workers.dev/';
 
+/* 쇼핑 앱이 보내는 제목은 상품명이 아니라 앱·가게 이름일 때가 많다.
+   (예: 네이버 앱 → "네이버+ 스토어")  그런 이름은 쓰지 않는다. */
+const GENERIC_TITLES = [
+  '네이버','naver','네이버+ 스토어','네이버 스토어','스마트스토어','네이버쇼핑','네이버 쇼핑',
+  '쿠팡','coupang','11번가','g마켓','지마켓','옥션','ssg','ssg.com','이마트','홈플러스',
+  '무신사','올리브영','마켓컬리','컬리','알리익스프레스','aliexpress','테무','temu',
+  '아마존','amazon','아이허브','iherb','롯데온','위메프','티몬','오늘의집','다이소',
+  'yes24','교보문고','알라딘','인터파크','쇼핑','스토어','store','shop','공유','공유하기','링크'
+];
+function isGenericTitle(t){
+  const v = String(t || '').trim().replace(/\s+/g, ' ');
+  if(!v || v.length <= 3) return true;
+  const plain = v.toLowerCase().replace(/[\s\-–—|·:+]/g, '');
+  return GENERIC_TITLES.some(g => plain === g.toLowerCase().replace(/[\s\-–—|·:+]/g, ''));
+}
+
+/* 공유로 온 글에서 상품 이름과 가격을 뽑는다.
+   안드로이드 공유는 보통 "상품명\n12,900원\nhttps://..." 같은 꼴로 온다. */
+function parseShared(raw, sharedTitle){
+  const text = String(raw || '');
+  // 가격 — "12,900원" 처럼 원이 붙은 숫자 가운데 가장 큰 값
+  let price = 0;
+  const found = (text.match(/([0-9][0-9,]{2,})\s*원/g) || [])
+    .map(h => Number(h.replace(/[^0-9]/g, '')))
+    .filter(v => v >= 100 && v < 100000000);
+  if(found.length) price = Math.min(...found);
+  // 이름 — 주소·가격만 있는 줄을 뺀 나머지 가운데 가장 긴 줄
+  const lines = text.split(/[\n\r]+/)
+    .map(l => l.replace(/https?:\/\/\S+/g, ' ')
+               .replace(/[0-9][0-9,]{2,}\s*원/g, ' ')
+               .replace(/\s+/g, ' ').trim())
+    .filter(l => l.length >= 4)
+    .filter(l => !/^[0-9,]+\s*원?$/.test(l))
+    .filter(l => !/^(정가|판매가|할인가|최저가|쿠폰가|가격|배송비|무료배송|적립)[\s:·]*$/.test(l))
+    .filter(l => !isGenericTitle(l));
+  let title = lines.sort((a, b) => b.length - a.length)[0] || '';
+  // 그래도 없으면 공유 제목을 쓴다 (앱 이름이 아닐 때만)
+  if(!title && sharedTitle && !isGenericTitle(sharedTitle)) title = String(sharedTitle).trim();
+  return { title: title.slice(0, 80), price };
+}
+
 // 주소를 보고 가게 이름을 붙인다 (제목 서버가 못 알려 줄 때 쓰는 대비책)
 const SHOP_HOSTS = [
   [/(^|\.)coupang\.com$/, '쿠팡'],
@@ -3543,8 +3598,8 @@ async function askTitle(url){
     const txt = await res.text();
     let j = null;
     try{ j = JSON.parse(txt); }catch(e){ return null; }
-    if(j && j.ok && j.title) return { title: j.title, store: j.store || '' };
-    if(j && j.store) return { title: '', store: j.store };
+    if(j && j.ok && j.title) return { title: j.title, store: j.store || '', price: Number(j.price) || 0 };
+    if(j && j.store) return { title: '', store: j.store, price: Number(j.price) || 0 };
     return null;
   }catch(e){ return null; }
 }
@@ -3553,18 +3608,27 @@ async function askTitle(url){
 let shopView = 'want';   // want = 아직 안 산 것 / star / bought
 
 // 글 안의 주소를 장바구니에 담는다. sharedTitle 은 공유로 따라온 제목(있으면 그대로 쓴다)
-async function addToShop(text, sharedTitle){
+async function addToShop(text, sharedTitle, keepRaw){
   const links = extractLinks(String(text || ''));
   if(!links.length){ toast('주소를 찾지 못했어요'); return 0; }
   const known = new Set(shop.map(x => x.url));
   const fresh = links.filter(l => !known.has(l.url));
   if(!fresh.length){ toast('이미 장바구니에 있어요'); return 0; }
 
+  const got = parseShared(text, sharedTitle);
   const added = [];
   fresh.forEach((l, i) => {
     const x = newShop(l.url);
-    // 공유로 제목이 따라왔으면 그것이 가장 정확하다 (쿠팡처럼 막힌 곳도 이 길로 들어온다)
-    if(i === 0 && sharedTitle) x.title = String(sharedTitle).trim().slice(0, 80);
+    if(i === 0){
+      // 공유로 온 글에서 뽑은 것이 가장 정확하다 (쇼핑몰이 서버 접근을 막기 때문)
+      if(got.title) x.title = got.title;
+      if(got.price) x.price = got.price;
+      // 이름을 못 뽑았으면 원문을 메모칸에 남겨 둔다 — 보고 직접 고칠 수 있게
+      if(!got.title && keepRaw){
+        const leftover = String(text).replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim();
+        if(leftover) x.note = leftover.slice(0, 120);
+      }
+    }
     shop.unshift(x); added.push(x);
   });
   persistAll(); renderShop();
@@ -3578,6 +3642,7 @@ async function addToShop(text, sharedTitle){
     if(!cur || cur.title) continue;      // 그 사이 사용자가 직접 적었으면 건드리지 않는다
     if(got && got.title){ cur.title = got.title; if(got.store) cur.store = got.store; }
     else if(got && got.store){ cur.store = got.store; }
+    if(got && got.price && !cur.price) cur.price = got.price;
     cur.updatedAt = Date.now();
     persistAll(); renderShop();
   }
@@ -3650,7 +3715,9 @@ function renderShopList(){
         (x.note ? '<div class="shop-note">' + esc(x.note) + '</div>' : '') +
         '<div class="shop-meta">' +
           (x.store ? '<span class="store-tag">' + esc(x.store) + '</span>' : '') +
-          (x.price ? '<span class="price-tag">' + won(x.price) + '원</span>' : '') +
+          '<span class="price-tag' + (x.price ? '' : ' empty') + '" data-id="' + x.id + '"' +
+            ' onclick="event.stopPropagation();askPrice(this.dataset.id)">' +
+            (x.price ? won(x.price) + '원' : '＋ 가격') + '</span>' +
           '<span class="archive-date">' + shopDate(x.createdAt) + '</span>' +
         '</div>' +
       '</div>' +
@@ -3658,6 +3725,14 @@ function renderShopList(){
     '</div>').join('');
 }
 
+// 가격만 빠르게 넣기 — 카드의 가격 자리를 누르면 바로 묻는다
+function askPrice(id){
+  const x = curShopItem(id); if(!x) return;
+  const v = prompt('얼마예요? (숫자만)', x.price ? String(x.price) : '');
+  if(v === null) return;
+  x.price = Math.max(0, Number(String(v).replace(/[^0-9]/g, '')) || 0);
+  touchShop(x); renderShop();
+}
 function curShopItem(id){ return shop.find(x => x.id === id) || null; }
 function touchShop(x){ x.updatedAt = Date.now(); persistAll(); }
 
@@ -3715,6 +3790,7 @@ async function refetchShopTitle(){
   const got = await askTitle(x.url);
   if(got && got.title){
     x.title = got.title; if(got.store) x.store = got.store;
+    if(got.price && !x.price) x.price = got.price;
     touchShop(x); openShopEdit(x.id); renderShop();
     toast('이름을 가져왔어요');
   }else{
@@ -4312,7 +4388,7 @@ function renderSyncStatus(){
    오래된 서비스워커가 남아 있으면 GitHub 통신이 막히는 문제가 있었다.
    그래서 버전을 확인해 다르면 한 번만 자동으로 완전 새로고침한다.
    ============================================================ */
-const SW_EXPECTED = 'linkarchive-v32';
+const SW_EXPECTED = 'linkarchive-v33';
 
 // 실행 중인 서비스워커의 버전을 물어본다
 async function swVersion(){
