@@ -161,6 +161,18 @@ main{flex:1;overflow-y:auto;padding:4px 16px 90px}
 }
 .archive-head{display:flex;align-items:flex-start;gap:8px}
 .archive-title{flex:1;font-size:.96rem;font-weight:700;line-height:1.4;word-break:break-all}
+/* 여러 개 고르기 도구줄 */
+.bulk-bar{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  background:var(--primary-light);border-radius:var(--radius);
+  padding:10px 12px;margin:10px 0;
+}
+.bulk-bar b{font-size:.9rem;color:var(--primary-dark)}
+.bulk-bar .mini-btn{background:var(--card)}
+.archive-card.picked{outline:2.5px solid var(--primary);outline-offset:-2px}
+.pick-box{
+  flex-shrink:0;width:22px;height:22px;margin-top:1px;accent-color:var(--primary);
+}
 /* 열어본 횟수 배지 — 아직 안 연 링크에는 아무것도 붙지 않는다 */
 .open-badge{
   flex-shrink:0;align-self:flex-start;margin-top:2px;
@@ -404,6 +416,8 @@ nav button.on{color:var(--primary)}
     <input id="search" type="search" placeholder="🔍 제목·메모·주소 검색" oninput="renderArchive()">
     <div id="folder-filter"></div>
     <button class="btn btn-outline" id="archive-empty-trash" onclick="emptyItemTrash()" style="display:none">🗑️ 휴지통 비우기</button>
+    <button class="btn btn-outline" id="bulk-start" onclick="startBulk()">☑️ 여러 개 고르기</button>
+    <div class="bulk-bar" id="bulk-bar" style="display:none"></div>
     <div id="archive-list"></div>
     <button class="btn btn-outline" onclick="reclassifyArchive()">✨ AI로 제목·폴더 다시 정리</button>
     <button class="btn btn-outline" onclick="openFolderManager()">🗂️ 폴더 관리</button>
@@ -1748,6 +1762,27 @@ function parseJsonArray(text){
   return JSON.parse(text.slice(start, end + 1));
 }
 
+/* 다른 앱의 '공유' 버튼으로 열렸을 때 — 주소를 바로 보관함에 담는다
+   manifest 의 share_target 이 ./?title=..&text=..&url=.. 로 앱을 연다 */
+function handleShareTarget(){
+  const q = new URLSearchParams(location.search);
+  const shared = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join('\n').trim();
+  if(!shared) return;
+  // 새로고침해도 같은 내용이 또 저장되지 않도록 주소에서 지운다
+  try{ history.replaceState(null, '', location.pathname); }catch(e){}
+
+  const box = document.getElementById('dm-input');
+  if(!extractLinks(shared).length){
+    // 주소가 없으면 입력칸에 넣어 두고 사용자가 판단하게 한다
+    box.value = shared;
+    showView('input');
+    toast('주소를 찾지 못했어요 — 내용을 확인해 주세요');
+    return;
+  }
+  box.value = shared;
+  quickSaveLinks();      // 미분류로 바로 저장 + 보관함으로 이동
+}
+
 /* 분류도 검토도 거치지 않고 링크만 바로 보관함에 담는다 (폴더는 미분류)
    나중에 보관함에서 폴더를 옮기거나 'AI로 다시 정리'를 쓰면 된다 */
 function quickSaveLinks(){
@@ -1968,6 +2003,85 @@ function saveAll(){
 /* ============================================================
    3. 보관함 렌더링 / 검색 / 필터
    ============================================================ */
+/* ---------- 여러 개 한꺼번에 정리 ---------- */
+let bulkMode = false;
+let bulkPicked = new Set();
+let bulkShownIds = [];        // 지금 화면에 보이는 링크 (전체 고르기용)
+
+function startBulk(){ bulkMode = true; bulkPicked.clear(); renderArchive(); }
+function endBulk(){ bulkMode = false; bulkPicked.clear(); renderArchive(); }
+function togglePick(id){
+  bulkPicked.has(id) ? bulkPicked.delete(id) : bulkPicked.add(id);
+  renderArchive();
+}
+function pickAllShown(){
+  const all = bulkShownIds.every(id => bulkPicked.has(id));
+  all ? bulkPicked.clear() : bulkShownIds.forEach(id => bulkPicked.add(id));
+  renderArchive();
+}
+function renderBulkBar(){
+  const bar = document.getElementById('bulk-bar');
+  const startBtn = document.getElementById('bulk-start');
+  startBtn.style.display = bulkMode ? 'none' : '';
+  if(!bulkMode){ bar.style.display = 'none'; return; }
+  bar.style.display = '';
+  const n = bulkPicked.size;
+  const allPicked = bulkShownIds.length && bulkShownIds.every(id => bulkPicked.has(id));
+  const inTrash = currentFilter === '휴지통';
+  bar.innerHTML =
+    '<b>' + n + '개 선택</b>' +
+    '<button class="mini-btn" onclick="pickAllShown()">' + (allPicked ? '선택 해제' : '보이는 것 전체') + '</button>' +
+    (n ? (inTrash
+        ? '<button class="mini-btn" onclick="bulkRestore()">↩️ 되살리기</button>' +
+          '<button class="mini-btn red" onclick="bulkDelete()">🗑️ 완전 삭제</button>'
+        : '<button class="mini-btn" onclick="bulkMoveAsk()">🗂️ 폴더 이동</button>' +
+          '<button class="mini-btn red" onclick="bulkTrash()">🗑️ 휴지통으로</button>') : '') +
+    '<button class="mini-btn" style="margin-left:auto" onclick="endBulk()">취소</button>';
+}
+function pickedItems(){ return items.filter(it => bulkPicked.has(it.id)); }
+
+function bulkMoveAsk(){
+  const list = pickedItems(); if(!list.length) return;
+  document.getElementById('item-modal-body').innerHTML =
+    '<h2>🗂️ ' + list.length + '개를 어느 폴더로? <button onclick="closeModal(\'item-modal\')">✕</button></h2>' +
+    '<div class="chip-row">' +
+      '<button class="chip" onclick="bulkMoveTo(\'\')">미분류</button>' +
+      folders.map(f=>'<button class="chip" data-f="' + esc(f) + '" onclick="bulkMoveTo(this.dataset.f)">' + esc(f) + '</button>').join('') +
+    '</div>';
+  document.getElementById('item-modal').classList.add('on');
+}
+function bulkMoveTo(folder){
+  const now = new Date().toISOString();
+  const list = pickedItems();
+  list.forEach(it => { it.folder = folder; it.updatedAt = now; });
+  persistAll(); closeModal('item-modal'); endBulk();
+  toast(list.length + '개를 ' + (folder || '미분류') + '(으)로 옮겼어요');
+}
+function bulkTrash(){
+  const now = new Date().toISOString();
+  const list = pickedItems();
+  list.forEach(it => { it.trashed = true; it.trashedAt = now; it.updatedAt = now; });
+  persistAll(); endBulk();
+  toast(list.length + '개를 휴지통으로 보냈어요');
+}
+function bulkRestore(){
+  const now = new Date().toISOString();
+  const list = pickedItems();
+  list.forEach(it => { it.trashed = false; it.trashedAt = ''; it.updatedAt = now; });
+  persistAll(); endBulk();
+  toast(list.length + '개를 되살렸어요');
+}
+function bulkDelete(){
+  const list = pickedItems(); if(!list.length) return;
+  if(!confirm('고른 링크 ' + list.length + '개를 완전히 지울까요?\n동기화된 다른 기기에서도 사라집니다.')) return;
+  const at = new Date().toISOString();
+  list.forEach(it => tombs.items.push({ url: it.url, at }));   // 다른 기기에도 삭제 전파
+  const ids = new Set(list.map(it => it.id));
+  items = items.filter(it => !ids.has(it.id));
+  persistAll(); endBulk();
+  toast(list.length + '개를 완전히 삭제했어요');
+}
+
 // 지워진 폴더를 가리키거나 폴더가 없는 링크는 '미분류'로 본다 (어디에도 안 보이는 일이 없도록)
 function itemFolderOf(it){ return folders.includes(it.folder) ? it.folder : ''; }
 
@@ -1997,6 +2111,10 @@ function renderArchive(){
     (it.memo||'').toLowerCase().includes(q) ||
     it.url.toLowerCase().includes(q));
 
+  bulkShownIds = shown.map(it => it.id);
+  if(bulkMode) bulkPicked = new Set([...bulkPicked].filter(id => bulkShownIds.includes(id)));  // 안 보이는 선택은 푼다
+  renderBulkBar();
+
   const listEl = document.getElementById('archive-list');
   if(shown.length === 0){
     // 다른 기기에는 링크가 있는데 여기가 비어 보이는 흔한 상황을 바로 알려준다
@@ -2012,16 +2130,18 @@ function renderArchive(){
     const t = linkType(it.url);
     const date = it.createdAt ? it.createdAt.slice(0,10) : '';
     return `
-    <div class="archive-card ${openCount(it) ? 'opened' : ''}" onclick="openLink(${it.id})">
+    <div class="archive-card ${openCount(it) ? 'opened' : ''} ${bulkMode && bulkPicked.has(it.id) ? 'picked' : ''}"
+         onclick="${bulkMode ? `togglePick(${it.id})` : `openLink(${it.id})`}">
       <div class="archive-head">
+        ${bulkMode ? `<input type="checkbox" class="pick-box" ${bulkPicked.has(it.id)?'checked':''} onclick="event.stopPropagation();togglePick(${it.id})">` : ''}
         <span class="type-badge" style="background:${t.color}">${t.label}</span>
         <span class="archive-title">${esc(it.title)}</span>
         ${openCount(it) ? `<span class="open-badge" title="${openCount(it)}번 열어봤어요">${openLabel(it)}</span>` : ''}
-        ${it.file ? `<button class="archive-menu-btn" title="파일 다운로드" onclick="event.stopPropagation();downloadItem(${it.id})">⬇️</button>` : ''}
-        ${it.trashed
+        ${bulkMode ? '' : it.file ? `<button class="archive-menu-btn" title="파일 다운로드" onclick="event.stopPropagation();downloadItem(${it.id})">⬇️</button>` : ''}
+        ${bulkMode ? '' : it.trashed
           ? `<button class="archive-menu-btn" title="되살리기" onclick="event.stopPropagation();restoreItem(${it.id})">↩️</button>`
           : `<button class="archive-menu-btn" title="휴지통으로" onclick="event.stopPropagation();trashItem(${it.id})">🗑️</button>`}
-        <button class="archive-menu-btn" onclick="event.stopPropagation();openItemMenu(${it.id})">⋮</button>
+        ${bulkMode ? '' : `<button class="archive-menu-btn" onclick="event.stopPropagation();openItemMenu(${it.id})">⋮</button>`}
       </div>
       ${it.memo ? `<p class="card-memo">💬 ${esc(it.memo)}</p>` : ''}
       <div class="archive-meta">
@@ -3575,7 +3695,7 @@ function renderSyncStatus(){
    오래된 서비스워커가 남아 있으면 GitHub 통신이 막히는 문제가 있었다.
    그래서 버전을 확인해 다르면 한 번만 자동으로 완전 새로고침한다.
    ============================================================ */
-const SW_EXPECTED = 'linkarchive-v27';
+const SW_EXPECTED = 'linkarchive-v28';
 
 // 실행 중인 서비스워커의 버전을 물어본다
 async function swVersion(){
@@ -3657,6 +3777,7 @@ async function runDiagnostics(){
 
 ensurePersistentStorage();
 updateBadge();
+handleShareTarget();   // 다른 앱에서 '공유'로 열렸으면 바로 저장
 fillEmptyItemMemos();   // 예전 링크의 빈 내용에 주소 채우기 (한 번만)
 sweepTodos();          // 완료 7일 → 휴지통, 휴지통 30일 → 영구 삭제
 updateTodoBadge();

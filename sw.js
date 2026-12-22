@@ -1,5 +1,5 @@
 /* 링크보관함 서비스워커 — 오프라인에서도 앱이 열리도록 셸을 캐시한다 */
-const CACHE = 'linkarchive-v27';
+const CACHE = 'linkarchive-v28';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -37,7 +37,8 @@ self.addEventListener('fetch', e => {
       })
       .catch(async () => {
         // 캐시에도 없으면 undefined 대신 명확한 응답을 돌려준다
-        const hit = await caches.match(e.request);
+        // 공유로 들어오면 주소에 ?text=... 가 붙어 캐시와 어긋난다 → 첫 화면으로 되돌린다
+        const hit = await caches.match(e.request) || await caches.match('./');
         return hit || new Response('오프라인 상태예요', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
       })
   );
